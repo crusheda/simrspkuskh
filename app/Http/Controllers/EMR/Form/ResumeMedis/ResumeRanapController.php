@@ -160,14 +160,10 @@ class ResumeRanapController extends Controller
             ->orderByDesc('id')
             ->first();
 
-        // if (!$resume) {
-        //     return response()->json([
-        //         'success' => false,
-        //         'message' => 'Data Resume Medis Rawat Inap belum tersedia.',
-        //     ], 404);
-        // }
+        // Resume belum tersedia atau belum dibuat,
+        // tanda tangan pasien/keluarga tetap diperbolehkan.
 
-        if ((int) $resume->final === 1) {
+        if ($resume && (int) ($resume->final ?? 0) === 1) {
             return response()->json([
                 'success' => false,
                 'message' => 'Resume Medis sudah difinalisasi. Batalkan finalisasi terlebih dahulu untuk memperbarui TTE.',

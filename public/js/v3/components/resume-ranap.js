@@ -1383,6 +1383,11 @@
                 return;
             }
 
+            // =========================================
+            // BATALKAN AUTO SAVE RESUME
+            // =========================================
+            clearTimeout(saveTimer);
+
             const namaPihak = (
                 patientSignatureName?.value || ''
             ).trim();

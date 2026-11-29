@@ -1524,7 +1524,7 @@
         function showICare() {
             const btn = $('#btn-icare');
             $.ajax({
-                url: `/api/emr/bpjs/icare/${rm}/${noAsuransi}/${idDokterBPJS}`,
+                url: `/api/emr/bpjs/icare/${rm}`,
                 type: 'GET',
                 beforeSend: function () {
                     btn.addClass('disabled')
