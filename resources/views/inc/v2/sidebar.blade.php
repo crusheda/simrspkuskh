@@ -25,7 +25,7 @@
                     <i class="ri-rocket-line fs-24"></i>
                 </a>
             </li>
-            
+
             {{-- <li class="nav-item-hr"></li>
             <li class="nav-item mb-auto" data-bs-toggle="tooltip" data-bs-placement="right"
                 data-bs-title="Add Customer">
@@ -72,17 +72,6 @@
                                     <span class="menu-label">Dashboard</span>
                                 </a>
                             </li>
-                            {{-- <li class="menu-item">
-                                <a class="menu-link" href="deals.html" role="button">
-                                    <svg width="18" height="18" viewBox="0 0 20 20" fill="none"
-                                        xmlns="http://www.w3.org/2000/svg">
-                                        <rect width="20" height="20" rx="6"
-                                            fill="var(--bs-primary)" />
-                                    </svg>
-                                    <span class="menu-label">Deals</span>
-                                    <span class="badge badge-sm text-bg-success">+12%</span>
-                                </a>
-                            </li> --}}
                             @canany(['display_tt', 'display_rating', 'display_antrian_poli'])
                             <li>
                                 <div class="menu-divider"></div>
