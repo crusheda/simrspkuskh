@@ -155,21 +155,21 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'v2', 'as' => ''], fu
         Route::get('display/antrian/poli', [AntrianPoliController::class, 'indexV2'])->name('v2.display.antrian.poli');
         // ANTRIAN POLI
         Route::get('display/antrian/admisi', [AntrianAdmisiController::class, 'indexV2'])->name('v2.display.antrian.admisi');
-        // FARMASI
-        // Route::get('display', [DisplayFarmasiController::class, 'indexV2'])->name('v2.display.antrian.farmasi.display');
         // RATING
         Route::get('display/rating', [RatingController::class, 'indexV2'])->name('v2.display.rating');
         Route::get('display/rating/laporan/{bulan}', [RatingController::class, 'laporanV2'])->name('v2.display.rating.laporan');
 
     // SETTING - PROFIL
         Route::get('setting/profil', [ProfilController::class, 'indexV2'])->name('v2.profil');
+        Route::get('setting/profil', function () { return redirect()->route('v3.profil'); })->name('v2.profil');
         Route::get('setting/roles', [RolesController::class, 'indexV2'])->name('v2.roles');
         Route::get('setting/permissions', [PermissionsController::class, 'indexV2'])->name('v2.permissions');
         Route::get('notifikasi', [NotifikasiController::class, 'index'])->name('v2.notifikasi');
 
     // DIGITAL
         // MEDICAL RECORD
-            Route::get('emr', [EMRController::class, 'indexV2'])->name('v2.emr');
+            // Route::get('emr', [EMRController::class, 'indexV2'])->name('v2.emr');
+            Route::get('emr', function () { return redirect()->route('v3.emr'); });
             Route::get('emr/{KUNJUNGAN}', [EMRController::class, 'detailV2'])->name('v2.emr.detail');
 
             // FORM PENGKAJIAN
@@ -182,10 +182,12 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'v2', 'as' => ''], fu
             )->name('v2.emr.form.sub.load');
 
         // MONITORING
-        Route::get('monitoring', [MonitoringController::class, 'indexV2'])->name('v2.monitoring');
+        // Route::get('monitoring', [MonitoringController::class, 'indexV2'])->name('v2.monitoring');
+        Route::get('monitoring', function () { return redirect()->route('v3.emr'); })->name('v2.monitoring');
 
         // SMART KLAIM
-            Route::get('klaim', [SmartKlaimController::class, 'indexV2'])->name('v2.smartclaim');
+            // Route::get('klaim', [SmartKlaimController::class, 'indexV2'])->name('v2.smartclaim');
+            Route::get('klaim', function () { return redirect()->route('v3.smartclaim'); })->name('v2.smartclaim');
             Route::get('klaim/{KUNJUNGAN}', [SmartKlaimController::class, 'showV2'])->name('v2.smartclaim.show');
             Route::get('klaim/{KUNJUNGAN}/farmasi', [SmartKlaimController::class, 'showV2Farmasi'])->name('v2.smartclaim.farmasi.show');
 
