@@ -166,14 +166,14 @@
             <i class="bi bi-info-circle"></i>
             <span>Tentang SIRMED</span>
         </button> --}}
-        <a
+        {{-- <a
             type="button"
             class="app-nav-link app-nav-button"
             href="{{ route('v2.dashboard') }}"
         >
             <i class="bi bi-display"></i>
             <span>Sirmed v2</span>
-        </a>
+        </a> --}}
     </nav>
 
     <div class="sidebar-bottom">
