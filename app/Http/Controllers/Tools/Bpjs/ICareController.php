@@ -31,7 +31,6 @@ class ICareController extends Controller
             $getNoKartu = DB::table('bpjs.peserta AS pbs')
                             ->select('pbs.noKartu as no_bpjs')
                             ->where('pbs.norm', $RM)
-                            // ->where('kap.JENIS', 2) // BPJS
                             ->first();
         }
 

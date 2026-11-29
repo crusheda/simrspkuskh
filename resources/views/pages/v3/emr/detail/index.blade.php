@@ -18,6 +18,8 @@
         kunjungan: @json($list["KUNJUNGAN"]),
         ruangan: @json($list["show"]->IDRUANGAN),
         namaRuangan: @json($list["show"]->NAMARUANGAN),
+        idDokter: @json($list["show"]->IDDOKTER),
+        idDokterBPJS: @json($list["show"]->IDDOKTERBPJS),
         namaDokter: @json($list["show"]->NAMADOKTER),
         rm: @json($list["show"]->NORM),
         namaPasien: @json($list["show"]->NAMAPASIEN),
@@ -670,6 +672,8 @@
         const {
             kunjungan,
             namaRuangan,
+            idDokter,
+            idDokterBPJS,
             namaDokter,
             rm,
             namaPasien,
@@ -1527,7 +1531,7 @@
         function showICare() {
             const btn = $('#btn-icare');
             $.ajax({
-                url: `/api/emr/bpjs/icare/${rm}`,
+                url: `/api/emr/bpjs/icare/${rm}/${noAsuransi}/${idDokterBPJS}`,
                 type: 'GET',
                 beforeSend: function () {
                     btn.addClass('disabled')

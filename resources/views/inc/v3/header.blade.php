@@ -223,6 +223,7 @@
             $user = Auth::user();
             $namaUser = $user->NAMA ?? $user->name ?? 'Pengguna';
             $nipUser = $user->NIP ? 'NIP. ' . $user->NIP : 'Pengguna SIRMED';
+            $roleUser = Auth::user()->roles->first()?->jabatan ?? Auth::user()->roles->first()?->name ?? Auth::user()->NIP ?? 'Petugas';
         @endphp
 
         <div class="dropdown">
@@ -238,7 +239,7 @@
 
                 <span class="user-menu-copy d-none d-sm-flex">
                     <strong>{{ $namaUser }}</strong>
-                    <small>{{ $nipUser }}</small>
+                    <small>{{ $roleUser }}</small>
                 </span>
             </button>
 

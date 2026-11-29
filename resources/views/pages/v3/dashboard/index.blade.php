@@ -242,6 +242,7 @@
         {{-- =========================================================
             PENGKAJIAN CHAMPION
         ========================================================= --}}
+        @can('emr_pengkajian')
         <div class="card-surface overflow-hidden">
 
             {{-- HEADER --}}
@@ -630,6 +631,7 @@
             </div>
 
         </div>
+        @endcan
 
     </div>
 </section>

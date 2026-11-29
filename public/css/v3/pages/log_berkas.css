@@ -1,0 +1,1258 @@
+/* =========================================================
+   LOG BERKAS - SIRMED V3
+========================================================= */
+
+.log-berkas-page {
+    --lb-border: var(--border-color, #e5e7eb);
+    --lb-muted: var(--text-muted, #8c8c8c);
+    --lb-surface: var(--card-bg, var(--bs-card-bg, #fff));
+    --lb-bg-soft: var(--bs-tertiary-bg, #f8f9fa);
+    --lb-text: var(--bs-body-color, #333);
+
+    color: var(--lb-text);
+}
+
+/* =========================================================
+   HEADER
+========================================================= */
+
+.log-berkas-header {
+    margin-bottom: 1.25rem;
+}
+
+.log-berkas-header .page-header-title h2 {
+    font-weight: 600;
+    letter-spacing: -.35px;
+}
+
+.log-berkas-title-divider {
+    color: var(--lb-muted);
+    margin: 0 .3rem;
+    font-weight: 400;
+}
+
+/* =========================================================
+   STATISTIC GRID
+========================================================= */
+
+.log-berkas-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.log-berkas-stat-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-height: 120px;
+    padding: 1.25rem;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border: 1px solid var(--lb-border);
+    border-radius: 16px;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.log-berkas-stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .045);
+}
+
+.log-berkas-stat-icon {
+    display: flex;
+    flex: 0 0 52px;
+    width: 52px;
+    height: 52px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 15px;
+    font-size: 25px;
+}
+
+.log-berkas-stat-icon.icon-blue {
+    background: rgba(59, 130, 246, .12);
+    color: #3b82f6;
+}
+
+.log-berkas-stat-icon.icon-orange {
+    background: rgba(249, 115, 22, .12);
+    color: #f97316;
+}
+
+.log-berkas-stat-icon.icon-green {
+    background: rgba(16, 185, 129, .12);
+    color: #10b981;
+}
+
+.log-berkas-stat-icon.icon-purple {
+    background: rgba(139, 92, 246, .12);
+    color: #8b5cf6;
+}
+
+.log-berkas-stat-content {
+    min-width: 0;
+}
+
+.log-berkas-stat-label {
+    display: block;
+    font-size: .8rem;
+    color: var(--lb-muted);
+    margin-bottom: .4rem;
+}
+
+.log-berkas-stat-content h3 {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 650;
+    letter-spacing: -.5px;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.log-berkas-stat-caption {
+    display: block;
+    margin-top: .35rem;
+    font-size: .7rem;
+    color: var(--lb-muted);
+}
+
+/* =========================================================
+   STORAGE
+========================================================= */
+
+.log-berkas-storage-card {
+    /* background: var(--lb-surface); */
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border: 1px solid var(--lb-border);
+    border-radius: 16px;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+.log-berkas-storage-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.log-berkas-storage-header h6 {
+    font-weight: 600;
+    font-size: .9rem;
+}
+
+.log-berkas-storage-percent {
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+.log-berkas-progress {
+    height: 9px;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 50px;
+    background: rgba(128, 128, 128, .13);
+}
+
+.log-berkas-progress-bar {
+    height: 100%;
+    background: #3b82f6;
+    border-radius: inherit;
+    transition: width .5s ease;
+}
+
+.log-berkas-progress-bar.warning {
+    background: #f59e0b;
+}
+
+.log-berkas-progress-bar.danger {
+    background: #ef4444;
+}
+
+.log-berkas-storage-footer {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: .8rem;
+    color: var(--lb-muted);
+    font-size: .75rem;
+}
+
+/* =========================================================
+   MAIN CARD
+========================================================= */
+
+.log-berkas-card {
+    overflow: hidden;
+    /* background: var(--lb-surface); */
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border: 1px solid var(--lb-border);
+    border-radius: 16px;
+}
+
+.log-berkas-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.15rem 1.25rem;
+    border-bottom: 1px solid var(--lb-border);
+}
+
+.log-berkas-card-heading {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+}
+
+.log-berkas-heading-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: rgba(59, 130, 246, .11);
+    color: #3b82f6;
+    font-size: 22px;
+}
+
+.log-berkas-card-heading h5 {
+    margin: 0;
+    font-size: .95rem;
+    font-weight: 650;
+}
+
+.log-berkas-subtitle {
+    margin-top: .25rem;
+    color: var(--lb-muted);
+    font-size: .75rem;
+}
+
+.log-berkas-card-actions {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+
+.log-berkas-update-info {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .72rem;
+    color: var(--lb-muted);
+}
+
+.log-berkas-btn-refresh {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    padding: .55rem .9rem;
+    border: 1px solid var(--lb-border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    /* background: var(--lb-surface); */
+    color: var(--lb-text);
+    font-size: .8rem;
+    font-weight: 500;
+    transition: all .2s ease;
+}
+
+.log-berkas-btn-refresh:hover {
+    border-color: #3b82f6;
+    color: #3b82f6;
+    background: rgba(59, 130, 246, .06);
+}
+
+.log-berkas-btn-refresh:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}
+
+.log-berkas-spin {
+    animation: logBerkasSpin 1s linear infinite;
+}
+
+@keyframes logBerkasSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* =========================================================
+   TOOLBAR
+========================================================= */
+
+.log-berkas-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--lb-border);
+}
+
+.log-berkas-search {
+    position: relative;
+    flex: 1 1 300px;
+    max-width: 460px;
+}
+
+.log-berkas-search > i {
+    position: absolute;
+    left: .9rem;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    color: var(--lb-muted);
+    font-size: 1rem;
+}
+
+.log-berkas-search .form-control {
+    padding-left: 2.5rem;
+    padding-right: 2.5rem;
+    height: 40px;
+    border-radius: 10px;
+    font-size: .8rem;
+    background: var(--lb-surface);
+}
+
+.log-berkas-search-clear {
+    position: absolute;
+    top: 50%;
+    right: .65rem;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    color: var(--lb-muted);
+    cursor: pointer;
+}
+
+.log-berkas-filter,
+.log-berkas-perpage {
+    position: relative;
+}
+
+.log-berkas-filter > i {
+    position: absolute;
+    top: 50%;
+    left: .75rem;
+    transform: translateY(-50%);
+    z-index: 2;
+    color: var(--lb-muted);
+    pointer-events: none;
+}
+
+.log-berkas-filter .form-select {
+    min-width: 190px;
+    padding-left: 2.1rem;
+    height: 40px;
+    border-radius: 10px;
+    font-size: .8rem;
+}
+
+.log-berkas-perpage .form-select {
+    min-width: 100px;
+    height: 40px;
+    border-radius: 10px;
+    font-size: .8rem;
+}
+
+.log-berkas-btn-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    border: 1px solid var(--lb-border);
+    background: transparent;
+    border-radius: 9px;
+    padding: .55rem .75rem;
+    font-size: .75rem;
+    color: var(--lb-muted);
+    transition: .2s;
+}
+
+.log-berkas-btn-reset:hover {
+    color: #3b82f6;
+    border-color: #3b82f6;
+}
+
+/* =========================================================
+   TABLE
+========================================================= */
+
+.log-berkas-table-wrapper {
+    overflow-x: auto;
+    width: 100%;
+}
+
+.log-berkas-table {
+    width: 100%;
+    min-width: 1150px;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: .78rem;
+}
+
+.log-berkas-table thead th {
+    padding: .85rem 1rem;
+    background: var(--lb-bg-soft);
+    color: var(--lb-muted);
+    font-size: .68rem;
+    font-weight: 650;
+    letter-spacing: .45px;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--lb-border);
+}
+
+.log-berkas-table tbody td {
+    padding: .85rem 1rem;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--lb-border);
+}
+
+.log-berkas-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.log-berkas-table tbody tr {
+    transition: background .15s ease;
+}
+
+.log-berkas-table tbody tr:hover {
+    background: rgba(59, 130, 246, .035);
+}
+
+.log-berkas-table .col-action {
+    width: 95px;
+    text-align: center;
+}
+
+.log-berkas-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+}
+
+.log-berkas-sort:hover {
+    color: #3b82f6;
+}
+
+/* =========================================================
+   ACTION BUTTON
+========================================================= */
+
+.log-berkas-action-group {
+    display: flex;
+    justify-content: center;
+    gap: .4rem;
+}
+
+.log-berkas-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    font-size: 1rem;
+    transition: all .2s ease;
+}
+
+.log-berkas-action-btn.view {
+    background: rgba(59, 130, 246, .1);
+    color: #3b82f6;
+}
+
+.log-berkas-action-btn.view:hover {
+    background: #3b82f6;
+    color: #fff;
+}
+
+.log-berkas-action-btn.delete {
+    background: rgba(239, 68, 68, .09);
+    color: #ef4444;
+}
+
+.log-berkas-action-btn.delete:hover {
+    background: #ef4444;
+    color: #fff;
+}
+
+.log-berkas-action-btn:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+}
+
+/* =========================================================
+   TYPE BADGE
+========================================================= */
+
+.log-berkas-type {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .35rem;
+}
+
+.log-berkas-type-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: .32rem .55rem;
+    border-radius: 7px;
+    background: rgba(59, 130, 246, .1);
+    color: #3b82f6;
+    font-size: .7rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.log-berkas-meta-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: .22rem .4rem;
+    border-radius: 6px;
+    background: rgba(128, 128, 128, .12);
+    color: var(--lb-muted);
+    font-size: .65rem;
+    font-weight: 600;
+}
+
+.log-berkas-meta-badge.warning {
+    background: rgba(245, 158, 11, .12);
+    color: #d97706;
+}
+
+.log-berkas-meta-badge.danger {
+    background: rgba(239, 68, 68, .12);
+    color: #ef4444;
+}
+
+/* =========================================================
+   NUMBER
+========================================================= */
+
+.log-berkas-number {
+    font-family: var(--bs-font-monospace, monospace);
+    font-size: .75rem;
+    white-space: nowrap;
+    color: var(--lb-text);
+}
+
+/* =========================================================
+   FILE INFO
+========================================================= */
+
+.log-berkas-file-info {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    min-width: 230px;
+}
+
+.log-berkas-pdf-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 9px;
+    background: rgba(239, 68, 68, .1);
+    color: #ef4444;
+    font-size: 1.1rem;
+}
+
+.log-berkas-file-name {
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    min-width: 0;
+}
+
+.log-berkas-file-name > span {
+    max-width: 350px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.log-berkas-file-name small {
+    color: #3b82f6;
+    font-size: .7rem;
+}
+
+.log-berkas-path {
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--bs-font-monospace, monospace);
+    font-size: .7rem;
+    color: var(--lb-muted);
+}
+
+.log-berkas-file-missing {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    margin-top: .3rem;
+    font-size: .65rem;
+    color: #ef4444;
+}
+
+/* =========================================================
+   DATE
+========================================================= */
+
+.log-berkas-date {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    white-space: nowrap;
+}
+
+.log-berkas-date i {
+    color: var(--lb-muted);
+}
+
+.log-berkas-time {
+    display: block;
+    margin-top: .25rem;
+    padding-left: 1.25rem;
+    color: var(--lb-muted);
+}
+
+/* =========================================================
+   EMPTY
+========================================================= */
+
+.log-berkas-empty {
+    text-align: center;
+    padding: 3rem 1rem;
+}
+
+.log-berkas-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 70px;
+    height: 70px;
+    margin-bottom: 1rem;
+    border-radius: 20px;
+    background: rgba(128, 128, 128, .1);
+    color: var(--lb-muted);
+    font-size: 2rem;
+}
+
+.log-berkas-empty h6 {
+    font-weight: 600;
+    margin-bottom: .4rem;
+}
+
+.log-berkas-empty p {
+    color: var(--lb-muted);
+    font-size: .8rem;
+}
+
+/* =========================================================
+   LOADING
+========================================================= */
+
+.log-berkas-loading {
+    opacity: .5;
+    pointer-events: none;
+    transition: opacity .2s;
+}
+
+/* =========================================================
+   PAGINATION
+========================================================= */
+
+.log-berkas-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--lb-border);
+}
+
+.log-berkas-pagination-info {
+    font-size: .75rem;
+    color: var(--lb-muted);
+}
+
+.log-berkas-pagination-info strong {
+    color: var(--lb-text);
+}
+
+.log-berkas-pagination-nav nav {
+    margin: 0;
+}
+
+.log-berkas-pagination-nav .pagination {
+    margin: 0;
+    gap: .25rem;
+}
+
+.log-berkas-pagination-nav .page-link {
+    border-radius: 8px !important;
+    font-size: .75rem;
+}
+
+/* =========================================================
+   PREVIEW MODAL
+========================================================= */
+
+.log-berkas-preview-modal .modal-content {
+    overflow: hidden;
+    border-radius: 16px;
+    border: 1px solid var(--lb-border);
+}
+
+.log-berkas-preview-modal .modal-header {
+    display: flex;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--lb-border);
+}
+
+.log-berkas-modal-title {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+
+.log-berkas-modal-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: rgba(239, 68, 68, .1);
+    color: #ef4444;
+    font-size: 1.3rem;
+}
+
+.log-berkas-modal-title h5 {
+    margin: 0;
+    font-size: .9rem;
+    font-weight: 650;
+}
+
+.log-berkas-modal-title small {
+    display: block;
+    max-width: 700px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: .2rem;
+    color: var(--lb-muted);
+}
+
+.log-berkas-pdf-frame {
+    display: block;
+    width: 100%;
+    height: min(75vh, 850px);
+    border: 0;
+    background: #525659;
+}
+
+.log-berkas-preview-modal .modal-footer {
+    border-top: 1px solid var(--lb-border);
+    padding: .75rem 1rem;
+}
+
+.log-berkas-btn-open {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    text-decoration: none;
+    border: 1px solid var(--lb-border);
+    color: var(--lb-text);
+    border-radius: 8px;
+    padding: .5rem .75rem;
+    font-size: .75rem;
+}
+
+.log-berkas-btn-open:hover {
+    color: #3b82f6;
+    border-color: #3b82f6;
+}
+
+/* =========================================================
+   DELETE MODAL
+========================================================= */
+
+.log-berkas-delete-modal .modal-content {
+    overflow: hidden;
+    border-radius: 16px;
+    border: 1px solid var(--lb-border);
+}
+
+.log-berkas-delete-header {
+    text-align: center;
+    padding: 1.5rem 1.5rem .5rem;
+}
+
+.log-berkas-delete-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    margin-bottom: 1rem;
+    border-radius: 18px;
+    background: rgba(239, 68, 68, .1);
+    color: #ef4444;
+    font-size: 1.8rem;
+}
+
+.log-berkas-delete-header h5 {
+    font-weight: 650;
+    font-size: 1rem;
+}
+
+.log-berkas-delete-header p {
+    color: var(--lb-muted);
+    font-size: .8rem;
+    max-width: 390px;
+    margin: .5rem auto 0;
+}
+
+.log-berkas-delete-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: .7rem;
+    padding: .9rem;
+    border: 1px solid rgba(245, 158, 11, .25);
+    background: rgba(245, 158, 11, .07);
+    border-radius: 12px;
+    margin-bottom: 1rem;
+}
+
+.log-berkas-delete-warning > i {
+    font-size: 1.3rem;
+    color: #f59e0b;
+}
+
+.log-berkas-delete-warning strong {
+    font-size: .8rem;
+}
+
+.log-berkas-delete-warning p {
+    margin: .3rem 0 0;
+    font-size: .75rem;
+    color: var(--lb-muted);
+}
+
+.log-berkas-delete-check {
+    display: flex;
+    align-items: flex-start;
+    gap: .65rem;
+    cursor: pointer;
+    font-size: .8rem;
+    line-height: 1.5;
+}
+
+.log-berkas-delete-check input {
+    flex: 0 0 17px;
+    width: 17px;
+    height: 17px;
+    margin-top: 2px;
+    accent-color: #ef4444;
+}
+
+.log-berkas-delete-modal .modal-footer {
+    padding: 1rem;
+    border-top: 1px solid var(--lb-border);
+}
+
+.log-berkas-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    padding: .75rem .9rem;
+    border: 1px solid #ef4444;
+    background: #ef4444;
+    color: #fff;
+    border-radius: 9px;
+    font-size: .8rem;
+    transition: .2s;
+}
+
+.log-berkas-btn-danger:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+}
+
+.log-berkas-btn-danger:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+
+@media (max-width: 1200px) {
+    .log-berkas-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .log-berkas-card-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .log-berkas-card-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .log-berkas-toolbar {
+        align-items: stretch;
+    }
+
+    .log-berkas-search {
+        flex-basis: 100%;
+        max-width: none;
+    }
+
+    .log-berkas-filter,
+    .log-berkas-perpage {
+        flex: 1;
+    }
+
+    .log-berkas-filter .form-select,
+    .log-berkas-perpage .form-select {
+        width: 100%;
+    }
+
+    .log-berkas-pagination {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 480px) {
+    .log-berkas-stat-grid {
+        grid-template-columns: 1fr;
+        gap: .75rem;
+    }
+
+    .log-berkas-stat-card {
+        min-height: 100px;
+        padding: 1rem;
+    }
+
+    .log-berkas-stat-content h3 {
+        font-size: 1.2rem;
+    }
+
+    .log-berkas-storage-card {
+        padding: 1rem;
+    }
+
+    .log-berkas-storage-footer {
+        flex-direction: column;
+    }
+
+    .log-berkas-card-header,
+    .log-berkas-toolbar {
+        padding: .9rem;
+    }
+
+    .log-berkas-card-actions {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+/* =========================================================
+   DARK MODE
+========================================================= */
+
+[data-bs-theme="dark"] .log-berkas-page,
+.dark-mode .log-berkas-page {
+    --lb-border: rgba(255, 255, 255, .09);
+    --lb-muted: #9299a5;
+    --lb-surface: var(--bs-card-bg, #1e1e2d);
+    --lb-bg-soft: rgba(255, 255, 255, .035);
+    --lb-text: var(--bs-body-color, #e5e7eb);
+}
+
+[data-bs-theme="dark"] .log-berkas-stat-card,
+[data-bs-theme="dark"] .log-berkas-card,
+[data-bs-theme="dark"] .log-berkas-storage-card,
+.dark-mode .log-berkas-stat-card,
+.dark-mode .log-berkas-card,
+.dark-mode .log-berkas-storage-card {
+    box-shadow: none;
+}
+
+[data-bs-theme="dark"] .log-berkas-table tbody tr:hover,
+.dark-mode .log-berkas-table tbody tr:hover {
+    background: rgba(255, 255, 255, .025);
+}
+
+[data-bs-theme="dark"] .log-berkas-search .form-control,
+[data-bs-theme="dark"] .log-berkas-filter .form-select,
+[data-bs-theme="dark"] .log-berkas-perpage .form-select,
+.dark-mode .log-berkas-search .form-control,
+.dark-mode .log-berkas-filter .form-select,
+.dark-mode .log-berkas-perpage .form-select {
+    /* background-color: var(--lb-surface); */
+    border-color: var(--lb-border);
+    color: var(--lb-text);
+}
+
+/* =========================================================
+   TOOLBAR
+========================================================= */
+
+.log-berkas-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    padding: 1rem 1.25rem;
+}
+
+/* =========================================================
+   SEARCH
+========================================================= */
+
+.log-berkas-search {
+    position: relative;
+    flex: 1 1 300px;
+    max-width: 460px;
+    min-width: 0;
+}
+
+.log-berkas-search > i.ti-search {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    color: var(--lb-muted);
+    font-size: 16px;
+    line-height: 1;
+
+    pointer-events: none;
+}
+
+.log-berkas-search .form-control {
+    width: 100%;
+    height: 40px;
+
+    padding-left: 38px !important;
+    padding-right: 38px !important;
+
+    border-radius: 10px;
+    font-size: .8rem;
+    box-sizing: border-box;
+}
+
+.log-berkas-search-clear {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 24px;
+    height: 24px;
+    padding: 0;
+
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+
+    color: var(--lb-muted);
+    cursor: pointer;
+}
+
+.log-berkas-search-clear:hover {
+    background: rgba(128, 128, 128, .12);
+    color: var(--lb-text);
+}
+
+/* =========================================================
+   FILTER JENIS
+========================================================= */
+
+.log-berkas-filter {
+    position: relative;
+    flex: 0 0 230px;
+    min-width: 0;
+}
+
+.log-berkas-filter > i.ti-filter {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 16px;
+    height: 16px;
+
+    font-size: 16px;
+    line-height: 1;
+    color: var(--lb-muted);
+
+    pointer-events: none;
+}
+
+.log-berkas-filter .form-select {
+    display: block;
+    width: 100%;
+    height: 40px;
+    min-height: 40px;
+
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    padding-left: 38px !important;
+    padding-right: 35px !important;
+
+    border-radius: 10px;
+    font-size: .8rem;
+    line-height: 40px;
+
+    box-sizing: border-box;
+    cursor: pointer;
+}
+
+/* =========================================================
+   PER PAGE
+========================================================= */
+
+.log-berkas-perpage {
+    flex: 0 0 115px;
+    min-width: 0;
+}
+
+.log-berkas-perpage .form-select {
+    width: 100%;
+    height: 40px;
+    min-height: 40px;
+
+    padding: 0 .75rem;
+
+    border-radius: 10px;
+    font-size: .8rem;
+    box-sizing: border-box;
+}
+
+/* =========================================================
+   RESET BUTTON
+========================================================= */
+
+.log-berkas-btn-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+
+    height: 40px;
+    padding: 0 .8rem;
+
+    border: 1px solid var(--lb-border);
+    border-radius: 9px;
+    background: transparent;
+
+    font-size: .75rem;
+    color: var(--lb-muted);
+
+    white-space: nowrap;
+    transition: all .2s ease;
+}
+
+.log-berkas-btn-reset:hover {
+    color: #3b82f6;
+    border-color: #3b82f6;
+    background: rgba(59, 130, 246, .06);
+}
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+
+@media (max-width: 768px) {
+    .log-berkas-toolbar {
+        align-items: stretch;
+    }
+
+    .log-berkas-search {
+        flex: 1 1 100%;
+        max-width: none;
+    }
+
+    .log-berkas-filter {
+        flex: 1 1 calc(50% - .375rem);
+        width: auto;
+    }
+
+    .log-berkas-perpage {
+        flex: 1 1 calc(50% - .375rem);
+        width: auto;
+    }
+
+    .log-berkas-btn-reset {
+        flex: 0 0 auto;
+    }
+}
+
+@media (max-width: 480px) {
+    .log-berkas-toolbar {
+        gap: .6rem;
+        padding: .9rem;
+    }
+
+    .log-berkas-filter,
+    .log-berkas-perpage {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .log-berkas-btn-reset {
+        width: 100%;
+    }
+}

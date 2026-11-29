@@ -29,7 +29,7 @@
     <meta name="twitter:description" content="Sistem Manajemen Rumah Sakit PKU Muhammadiyah Sukoharjo">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>SIRMED v2 - Error 404 - Not Found</title>
+    <title>SIRMED v3 - Error 404 - Not Found</title>
 
     <link rel="icon" type="image/png" href="{{ asset('images/logo/logo.png') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/logo/logo.png') }}">
@@ -75,7 +75,7 @@
                         <br> Terjadi Kesalahan
                     </h2>
                     <p class="error-text mb-5">Kami tidak dapat menemukan halaman yang Anda cari. Silakan kembali ke beranda.</p>
-                    <a href="{{ route('v2.dashboard') }}" class="btn btn-primary waves-effect waves-light">
+                    <a href="{{ route('v3.dashboard') }}" class="btn btn-primary waves-effect waves-light">
                         <i class="fi fi-rr-arrow-small-left scale-4x me-1"></i> Kembali ke Dashboard
                     </a>
                 </div>

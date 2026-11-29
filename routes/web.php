@@ -38,6 +38,9 @@ use App\Livewire\Setting\Notifikasi;
 use App\Livewire\Setting\Capaian;
 use App\Livewire\Setting\Roles as SettingRoles;
 use App\Livewire\Setting\Permissions as SettingPermissions;
+use App\Livewire\Display\AntrianPoli;
+use App\Livewire\Display\Bed;
+use App\Livewire\Log\BerkasKlaim;
 use App\Livewire\Dashboard;
 use App\Livewire\Monitoring;
 use App\Livewire\EMR;
@@ -65,6 +68,9 @@ Route::middleware(['auth'])
     ->group(function () {
 
         Route::get('/dashboard', Dashboard::class)->name('v3.dashboard');
+        Route::get('/display/antrian/poli', AntrianPoli::class)->name('v3.display.antrian.poli');
+        Route::get('/display/bed', Bed::class)->name('v3.display.bed');
+        Route::get('/log/berkas/klaim', BerkasKlaim::class)->name('v3.log.berkas.klaim');
 
         Route::get('/profil', Profil::class)->name('v3.profil');
         Route::get('/capaian', Capaian::class)->name('v3.capaian');

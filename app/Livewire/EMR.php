@@ -156,6 +156,8 @@ class EMR extends Component
                 'ps.NAMA AS NAMALENGKAPPASIEN',
                 'ps.PANGGILAN AS PANGGILANPASIEN',
                 'ps.TANGGAL_LAHIR AS TGLLAHIRPASIEN',
+                'dr.ID AS IDDOKTER',
+                'prdpjp.DPJP_PENJAMIN AS IDDOKTERBPJS',
                 'kps.NOMOR AS NOHPPASIEN',
                 'kgs.NAMA AS KELUARGAPASIEN',
                 DB::raw("
@@ -257,6 +259,11 @@ class EMR extends Component
                 '=',
                 'pk.DPJP'
             )
+            ->leftJoin('penjamin_rs.dpjp AS prdpjp', function ($join) {
+                $join->on('dr.ID', '=', 'prdpjp.DPJP_RS')
+                        ->where('prdpjp.STATUS', 1)
+                        ->where('prdpjp.PENJAMIN', 2);
+            })
             ->where('pk.NOMOR', $KUNJUNGAN)
             ->first();
 

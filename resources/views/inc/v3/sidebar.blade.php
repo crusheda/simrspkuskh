@@ -22,7 +22,7 @@
             </strong>
 
             <small>
-                {{ Auth::user()->NIP ? 'NIP. ' . Auth::user()->NIP : 'Akun SIRMED' }}
+                {{ Auth::user()->roles->first()?->jabatan ?? Auth::user()->roles->first()?->name ?? Auth::user()->NIP ?? 'Petugas' }}
             </small>
         </div>
 
@@ -77,6 +77,26 @@
         @endcan
     </nav>
 
+    @canany(['log_berkas'])
+    <div class="nav-caption mt-4">MONITORING</div>
+    @endcanany
+
+    @canany(['log_berkas'])
+    <nav class="app-nav">
+        @can('log_berkas')
+        <a
+            href="{{ route('v3.log.berkas.klaim') }}"
+            wire:navigate
+            wire:current="active"
+            class="app-nav-link"
+        >
+            <i class="bi bi-archive"></i>
+            <span>Berkas Klaim</span>
+        </a>
+        @endcan
+    </nav>
+    @endcanany
+
     @canany(['display_tt', 'display_rating', 'display_antrian_poli'])
     <div class="nav-caption mt-4">DISPLAY</div>
     @endcanany
@@ -92,18 +112,28 @@
             <i class="bi bi-display"></i>
             <span>Antrian Poliklinik</span>
         </a>
+        {{-- <a
+            href="{{ route('v3.display.antrian.poli') }}"
+            wire:navigate
+            wire:current="active"
+            class="app-nav-link"
+        >
+            <i class="bi bi-display"></i>
+            <span>Antrian Poliklinik</span>
+        </a> --}}
         @endcan
-        @can('display_antrian_poli')
+        @can('display_tt')
         <a
-            type="button"
-            class="app-nav-link app-nav-button"
-            href="{{ route('v2.display.bed') }}"
+            href="{{ route('v3.display.bed') }}"
+            wire:navigate
+            wire:current="active"
+            class="app-nav-link"
         >
             <i class="bi bi-tv"></i>
             <span>Tempat Tidur</span>
         </a>
         @endcan
-        @can('display_antrian_poli')
+        @can('display_rating')
         <a
             type="button"
             class="app-nav-link app-nav-button"

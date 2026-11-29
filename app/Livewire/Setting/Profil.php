@@ -28,7 +28,8 @@ class Profil extends Component
     {
         $this->user = Auth::user();
 
-        $this->role = $this->user->getRoleNames()->first() ?? 'USER';
+        // $this->role = $this->user->getRoleNames()->first() ?? 'USER';
+        $this->role = $this->user->roles->first()?->jabatan ?? $this->user->getRoleNames()->first() ?? 'USER';
 
         $this->lastPasswordUpdated = $this->user->TERAKHIR_UBAH_PASSWOD
             ? Carbon::parse($this->user->TERAKHIR_UBAH_PASSWOD)
