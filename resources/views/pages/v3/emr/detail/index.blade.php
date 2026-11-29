@@ -787,13 +787,6 @@
                     return;
                 }
 
-                // Perilaku normal ketika halaman dibuka langsung.
-                // if (document.referrer) {
-                //     window.history.back();
-                // } else {
-                //     window.location.href = "{{ route('v2.emr') }}";
-                // }
-
             });
 
             $('[data-bs-toggle="tooltip"]').tooltip();
