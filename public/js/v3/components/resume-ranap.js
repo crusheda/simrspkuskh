@@ -1268,13 +1268,23 @@
 
             } else {
 
-                patientSignatureStatus.className =
-                    'resume-ranap-patient-signature-status alert alert-warning';
+                if (isFinal) {
+                    patientSignatureStatus.className =
+                        'resume-ranap-patient-signature-status alert alert-danger';
 
-                patientSignatureStatus.innerHTML = `
-                    <i class="ph-duotone ph-info me-1"></i>
-                    Tanda tangan pasien/keluarga belum tersedia.
-                `;
+                    patientSignatureStatus.innerHTML = `
+                        <i class="ph-duotone ph-warning me-1"></i>
+                        Tanda tangan Pasien/Keluarga belum tersedia. Mohon lengkapi tanda tangan terlebih dahulu untuk melengkapi Resume Medis.
+                    `;
+                } else {
+                    patientSignatureStatus.className =
+                        'resume-ranap-patient-signature-status alert alert-warning';
+
+                    patientSignatureStatus.innerHTML = `
+                        <i class="ph-duotone ph-info me-1"></i>
+                        Resume Medis Rawat Inap memerlukan Tanda tangan Pasien/Keluarga.
+                    `;
+                }
             }
 
             patientSignatureStatus.classList.remove('d-none');

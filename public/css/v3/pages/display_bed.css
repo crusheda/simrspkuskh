@@ -716,7 +716,7 @@
     align-items: center;
     gap: .75rem;
     padding: .75rem .25rem;
-    color: var(--bed-muted);
+    color: rgba(255, 255, 255);
     font-size: .7rem;
 }
 
