@@ -1,3 +1,161 @@
+@push('styles')
+    <style>
+        /* ==========================================================
+        ADMISSION NOTE - SELECT2 DPJP
+        ========================================================== */
+        #form_admission_note #pri_dpjp + .select2-container {
+            width: 100% !important;
+        }
+
+        #form_admission_note .select2-container--default
+        .select2-selection--single {
+            height: 38px;
+            display: flex;
+            align-items: center;
+
+            background-color: var(--bs-body-bg);
+            color: var(--bs-body-color);
+
+            border: 1px solid var(--bs-border-color);
+            border-radius: var(--bs-border-radius);
+        }
+
+        #form_admission_note .select2-container--default
+        .select2-selection--single
+        .select2-selection__rendered {
+            padding-left: 12px;
+            padding-right: 32px;
+
+            color: var(--bs-body-color);
+            line-height: normal;
+        }
+
+        #form_admission_note .select2-container--default
+        .select2-selection--single
+        .select2-selection__arrow {
+            height: 36px;
+            right: 6px;
+        }
+
+        #form_admission_note .select2-container--default
+        .select2-selection--single
+        .select2-selection__placeholder {
+            color: var(--bs-secondary-color);
+        }
+
+        /* Focus */
+        #form_admission_note .select2-container--default
+        .select2-selection--single:focus,
+        #form_admission_note .select2-container--default.select2-container--focus
+        .select2-selection--single {
+            border-color: var(--bs-primary);
+
+            box-shadow:
+                0 0 0 0.2rem
+                rgba(var(--bs-primary-rgb), 0.15);
+        }
+
+        /* Dropdown */
+        #form_admission_note .select2-dropdown {
+            background-color: var(--bs-body-bg);
+            color: var(--bs-body-color);
+
+            border: 1px solid var(--bs-border-color);
+            border-radius: var(--bs-border-radius);
+            overflow: hidden;
+        }
+
+        /* Search input */
+        #form_admission_note .select2-search--dropdown
+        .select2-search__field {
+            width: 100%;
+
+            background-color: var(--bs-body-bg);
+            color: var(--bs-body-color);
+
+            border: 1px solid var(--bs-border-color);
+            border-radius: var(--bs-border-radius-sm);
+
+            padding: 6px 10px;
+            outline: none;
+        }
+
+        #form_admission_note .select2-search--dropdown
+        .select2-search__field:focus {
+            border-color: var(--bs-primary);
+
+            box-shadow:
+                0 0 0 0.15rem
+                rgba(var(--bs-primary-rgb), 0.15);
+        }
+
+        /* Options */
+        #form_admission_note .select2-results__option {
+            color: var(--bs-body-color);
+            padding: 8px 12px;
+        }
+
+        /* Hover */
+        #form_admission_note .select2-results__option--highlighted.select2-results__option--selectable {
+            background-color: var(--bs-primary);
+            color: #fff;
+        }
+
+        /* Selected */
+        #form_admission_note .select2-results__option--selected {
+            background-color: var(--bs-primary-bg-subtle);
+            color: var(--bs-primary-text-emphasis);
+        }
+
+        /* Dark mode */
+        [data-bs-theme="dark"]
+        #form_admission_note .select2-container--default
+        .select2-selection--single {
+            background-color: var(--bs-body-bg);
+            border-color: var(--bs-border-color);
+        }
+
+        [data-bs-theme="dark"]
+        #form_admission_note .select2-container--default
+        .select2-selection--single
+        .select2-selection__rendered {
+            color: var(--bs-body-color);
+        }
+
+        [data-bs-theme="dark"]
+        #form_admission_note .select2-dropdown {
+            background-color: var(--bs-body-bg);
+            border-color: var(--bs-border-color);
+        }
+
+        [data-bs-theme="dark"]
+        #form_admission_note .select2-results__option {
+            color: var(--bs-body-color);
+        }
+
+        [data-bs-theme="dark"]
+        #form_admission_note .select2-results__option--selected {
+            background-color: var(--bs-primary-bg-subtle);
+            color: var(--bs-primary-text-emphasis);
+        }
+
+        /* Invalid */
+        #form_admission_note #pri_dpjp.is-invalid
+        + .select2-container
+        .select2-selection {
+            border-color: var(--bs-danger);
+        }
+
+        /* Disabled */
+        #form_admission_note .select2-container--disabled
+        .select2-selection {
+            background-color: var(--bs-secondary-bg);
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+    </style>
+@endpush
+
 <div class="col-md-12 mb-3" id="form_admission_note">
     <div class="row">
         <div class="col-md-3 mb-3">
@@ -78,7 +236,7 @@
                         <label class="form-label fw-bold">DPJP</label>
 
                         <select class="form-control" name="pri_dpjp" id="pri_dpjp">
-                            @foreach ($list['dokter'] as $d)
+                            @foreach ($list['dpjp'] as $d)
                                 <option
                                     value="{{ $d->ID }}"
                                     @selected((string) ($list['pasien']->ID ?? '') === (string) $d->ID)
@@ -156,37 +314,41 @@
 
         let admissionSaveTimer = null;
 
-        let dpjpChoicesAdn = null;
+        let dpjpSelect2Adn = null;
 
         // ==========================================================
-        // CHOICES DPJP
+        // SELECT2 DPJP
         // ==========================================================
+        function initDpjpSelect2() {
 
-        function initDpjpChoices() {
+            const $dpjp = $form.find('#pri_dpjp');
 
-            const dpjpElement = $form.find('#pri_dpjp')[0];
-
-            if (!dpjpElement) {
+            if (!$dpjp.length) {
                 return;
             }
 
             // Hindari inisialisasi berulang
-            if (dpjpElement.choicesInstance) {
-                dpjpChoicesAdn = dpjpElement.choicesInstance;
+            if ($dpjp.hasClass('select2-hidden-accessible')) {
+                dpjpSelect2Adn = $dpjp;
                 return;
             }
 
-            dpjpChoicesAdn = new Choices(dpjpElement, {
-                shouldSort: false,
-                allowHTML: true,
-                searchEnabled: true,
-                itemSelectText: '',
-                searchPlaceholderValue: 'Cari nama dokter...',
-                noResultsText: 'Dokter tidak ditemukan',
-                noChoicesText: 'Tidak ada pilihan DPJP'
+            $dpjp.select2({
+                width: '100%',
+                placeholder: 'Pilih DPJP',
+                allowClear: false,
+                minimumResultsForSearch: 0,
+                language: {
+                    noResults: function () {
+                        return 'Dokter tidak ditemukan';
+                    },
+                    searching: function () {
+                        return 'Mencari dokter...';
+                    }
+                }
             });
 
-            dpjpElement.choicesInstance = dpjpChoicesAdn;
+            dpjpSelect2Adn = $dpjp;
         }
 
         // ==========================================================
@@ -792,7 +954,6 @@
                             tlt.pri_ket ?? ''
                         );
 
-
                     // ==================================================
                     // PRI DPJP
                     // ==================================================
@@ -801,10 +962,9 @@
                         tlt.pri_dpjp !== undefined &&
                         String(tlt.pri_dpjp).trim() !== ''
                     ) {
-                        dpjpChoicesAdn?.setChoiceByValue(
-                            String(tlt.pri_dpjp)
-                        );
-
+                        $form.find('#pri_dpjp')
+                            .val(String(tlt.pri_dpjp))
+                            .trigger('change.select2');
                     }
                     // if (
                     //     tlt.pri_dpjp !== null &&
@@ -1631,7 +1791,7 @@
             // ======================================================
             // INITIALIZE CHOICES DPJP
             // ======================================================
-            initDpjpChoices();
+            initDpjpSelect2();
 
             // ======================================================
             // LOAD DATA

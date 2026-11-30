@@ -1,7 +1,7 @@
 {{-- HASIL RIWAYAT LAB & RADIOLOGI ALL --}}
 <div class="js-penunjang-navigation">
 
-    <div class="accordion accordion-flush p-2 border bg-light rounded"
+    <div class="accordion accordion-flush p-2 border rounded"
         id="accordionPemeriksaanPenunjang">
 
         {{-- LABORATORIUM --}}

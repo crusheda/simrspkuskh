@@ -3960,6 +3960,20 @@ class EMRController extends Controller
                 ->where('dok.STATUS',1)
                 ->get();
 
+        $dpjp = DB::table('master.dokter AS dok')
+                ->join('master.pegawai as peg', function ($join) {
+                    $join->on('peg.NIP', '=', 'dok.NIP')
+                        ->where('peg.STATUS', 1)
+                        ->where('peg.GELAR_BELAKANG', 'LIKE', 'Sp%')
+                        ->orWhere('peg.GELAR_BELAKANG', 'LIKE', 'SP%');
+                })
+                ->select(
+                    'dok.ID',
+                    DB::raw('master.getNamaLengkapPegawai(dok.NIP) AS NAMADOKTER')
+                )
+                ->where('dok.STATUS', 1)
+                ->get();
+
         $riwayat_alergi = DB::table('master.referensi')
             ->select('ID', 'DESKRIPSI')
             ->where('JENIS', 180)
@@ -4111,6 +4125,7 @@ class EMRController extends Controller
             'tingkat_kesadaran' => $tingkat_kesadaran,
             'pasien' => $pasien,
             'dokter' => $dokter,
+            'dpjp' => $dpjp,
             'riwayat_alergi' => $riwayat_alergi,
             'usia_kehamilan' => $usia_kehamilan,
             'jenis_persalinan' => $jenis_persalinan,

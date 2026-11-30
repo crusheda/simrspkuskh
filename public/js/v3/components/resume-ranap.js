@@ -2206,25 +2206,64 @@
         }
 
         // ======================================================
-        // AUTO SAVE
+        // AUTO SAVE — IDLE / DEBOUNCE
         // ======================================================
+
+        const AUTO_SAVE_DELAY = 1500; // 1,5 detik setelah berhenti mengetik
+
+        function isUserCurrentlyTyping() {
+            const activeElement = document.activeElement;
+
+            if (!activeElement || !$form[0].contains(activeElement)) {
+                return false;
+            }
+
+            // Jangan autosave saat user masih fokus mengetik
+            return activeElement.matches(
+                'textarea, input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="tel"], input[type="url"]'
+            );
+        }
+
         function scheduleAutoSave() {
 
             if (isLoading || isSaving || isFinal) {
                 return;
             }
 
+            // Reset timer autosave sebelumnya
             clearTimeout(saveTimer);
 
-            saveTimer = setTimeout(function () { // Waktu Otomatis Menyimpan Form
+            // Jika user masih fokus mengetik,
+            // tunggu sampai keluar dari field
+            if (isUserCurrentlyTyping()) {
+                return;
+            }
+
+            saveTimer = setTimeout(function () {
+
+                saveTimer = null;
+
+                // Proteksi tambahan saat timer akan berjalan
+                if (isLoading || isSaving || isFinal) {
+                    return;
+                }
+
+                // Jika ternyata masih mengetik/fokus di field,
+                // jangan simpan dulu
+                if (isUserCurrentlyTyping()) {
+                    return;
+                }
+
                 simpanData(false);
-            }, 4000); // 1 detik = 1000
+
+            }, AUTO_SAVE_DELAY);
         }
 
         // ======================================================
-        // EVENTS
+        // EVENTS — AUTO SAVE
         // ======================================================
 
+        // Input text / textarea
         $form.on(
             'input.resumeRanap',
             '#resume_fields textarea, #resume_fields input:not([type="radio"]):not([type="checkbox"])',
@@ -2233,9 +2272,34 @@
             }
         );
 
+        // Dropdown / checkbox / radio
         $form.on(
             'change.resumeRanap',
             '#resume_fields select, #resume_fields input[type="radio"], #resume_fields input[type="checkbox"]',
+            function () {
+                scheduleAutoSave();
+            }
+        );
+
+        // ======================================================
+        // FOCUS — MENUNGGU USER SELESAI MENGETIK
+        // ======================================================
+
+        $form.on(
+            'focusin.resumeRanap',
+            '#resume_fields textarea, #resume_fields input:not([type="radio"]):not([type="checkbox"])',
+            function () {
+                // Selama user mulai mengetik, batalkan timer autosave
+                clearTimeout(saveTimer);
+                saveTimer = null;
+            }
+        );
+
+        // Setelah user keluar dari field,
+        // autosave baru mulai menghitung waktu
+        $form.on(
+            'focusout.resumeRanap',
+            '#resume_fields textarea, #resume_fields input:not([type="radio"]):not([type="checkbox"])',
             function () {
                 scheduleAutoSave();
             }
