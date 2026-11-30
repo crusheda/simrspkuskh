@@ -2090,7 +2090,7 @@ class ResumeRanapController extends Controller
      * Output PDF:
      * storage/app/public/files/klaim/resumemedis/preview/{kunjungan}/
      */
-    public function printPreview($kunjungan)
+    public function printPreview($kunjungan, bool $returnPath = false)
     {
         $temporaryWord = null;
 
@@ -2838,7 +2838,7 @@ class ResumeRanapController extends Controller
                 );
 
                 if ($originalWidth > 0) {
-                    $targetWidth = 150;
+                    $targetWidth = 200;
 
                     $targetHeight = $targetWidth
                         * ($originalHeight / $originalWidth);
@@ -2873,12 +2873,34 @@ class ResumeRanapController extends Controller
                     $ttdPasienPath
                 );
 
-                self::setImgWord(
-                    $templateProcessor,
-                    'TTD_PASIEN',
-                    $imagePath,
-                    130
+                [$originalWidth, $originalHeight] = getimagesize(
+                    $imagePath
                 );
+
+                if ($originalWidth > 0) {
+                    $targetWidth = 60;
+
+                    $targetHeight = $targetWidth
+                        * ($originalHeight / $originalWidth);
+
+                    $templateProcessor->setImageValue(
+                        'TTD_PASIEN',
+                        [
+                            'path' => $imagePath,
+                            'width' => $targetWidth,
+                            'height' => $targetHeight,
+                        ]
+                    );
+                } else {
+                    $templateProcessor->setValue('TTD_PASIEN', '');
+                }
+
+                // self::setImgWord(
+                //     $templateProcessor,
+                //     'TTD_PASIEN',
+                //     $imagePath,
+                //     130
+                // );
 
             } else {
 
@@ -2951,6 +2973,9 @@ class ResumeRanapController extends Controller
             | 17. RETURN PDF
             |--------------------------------------------------------------------------
             */
+            if ($returnPath) {
+                return $finalPdf;
+            }
             return response()->file($finalPdf, [
                 'Content-Type'              => 'application/pdf',
                 'Content-Disposition'       => 'inline; filename="' . $fileName . '.pdf"',

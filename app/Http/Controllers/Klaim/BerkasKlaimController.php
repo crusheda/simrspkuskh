@@ -25,6 +25,7 @@ use setasign\Fpdi\Fpdi;
 use PHPJasper\PHPJasper;
 use Carbon\Carbon;
 use Auth, Storage, Log;
+use App\Http\Controllers\EMR\Form\ResumeMedis\ResumeRanapController;
 
 class BerkasKlaimController extends Controller
 {
@@ -1278,1593 +1279,1730 @@ class BerkasKlaimController extends Controller
     // ====================================================================================================================================
     public function generateResumeMedis($kunjungan)
     {
-        $temporaryFiles = [];
-        $temporaryDocs = [];
+        // ==========================================================
+        // 1. DETEKSI JENIS RUANGAN / KUNJUNGAN
+        // ==========================================================
+        $jenisKunjungan = DB::table('pendaftaran.kunjungan AS pk')
+            ->join('master.ruangan AS ru', 'ru.ID', '=', 'pk.RUANGAN')
+            ->where('pk.NOMOR', $kunjungan)
+            ->value('ru.JENIS_KUNJUNGAN');
 
-        try {
-            $dbCustom = DB::connection('db_custom');
+        // ==========================================================
+        // 2. JIKA RAWAT INAP, GUNAKAN GENERATOR RESUME RANAP SIRMED V3
+        // ==========================================================
+        $isRanap = (int) $jenisKunjungan === 3; // Sesuaikan kode Ranap
 
-            // Pastikan PHPWord meng-escape karakter XML seperti <, >, dan &.
-            if (method_exists(Settings::class, 'setOutputEscapingEnabled')) {
-                Settings::setOutputEscapingEnabled(true);
-            }
+        if ($isRanap) {
 
-            /* ---------------------------------------------------------------
-            * 1. DATA KUNJUNGAN UTAMA
-            * ------------------------------------------------------------- */
-            $resume = DB::table('pendaftaran.kunjungan AS pk')
-                ->leftJoin('pendaftaran.pendaftaran AS pp', 'pp.NOMOR', '=', 'pk.NOPEN')
-                ->leftJoin('pendaftaran.penjamin AS pj', 'pp.NOMOR', '=', 'pj.NOPEN')
-                ->leftJoin('master.ruangan AS ru', 'ru.ID', '=', 'pk.RUANGAN')
-                ->leftJoin('master.dokter AS dr', 'dr.ID', '=', 'pk.DPJP')
-                ->select(
-                    'pj.NOMOR AS NOSEP',
-                    'pp.NOMOR AS NOPEN',
-                    'pk.NOMOR AS NOMOR',
-                    'pk.RUANGAN AS RUANGAN',
-                    'pk.DPJP',
-                    DB::raw('master.getNamaLengkapPegawai(dr.NIP) AS NAMADOKTER'),
-                    'dr.NIP AS NIPDOKTER',
-                    'pp.TANGGAL AS TGLPERIKSA'
-                )
-                ->where('pk.NOMOR', $kunjungan)
-                ->first();
+            try {
 
-            if (!$resume) {
+                // ==========================================================
+                // 1. GENERATE PDF RESUME RAWAT INAP
+                // ==========================================================
+                $ranapController = app(ResumeRanapController::class);
+
+                $sourcePdf = $ranapController->printPreview($kunjungan, true);
+
+                if (
+                    !$sourcePdf ||
+                    !File::exists($sourcePdf) ||
+                    File::size($sourcePdf) === 0
+                ) {
+                    throw new \RuntimeException('PDF Resume Rawat Inap gagal dibuat atau status belum difinalkan.');
+                }
+
+                // ==========================================================
+                // 2. AMBIL TANGGAL PEMERIKSAAN / TANGGAL KUNJUNGAN
+                // ==========================================================
+                $tanggalPeriksa = DB::table('pendaftaran.kunjungan AS pk')
+                    ->join('pendaftaran.pendaftaran AS pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+                    ->where('pk.NOMOR', $kunjungan)
+                    ->value('pp.TANGGAL');
+
+                $tanggalFolder = $tanggalPeriksa
+                    ? Carbon::parse($tanggalPeriksa)
+                    : Carbon::now();
+
+                // ==========================================================
+                // 3. FOLDER OUTPUT (SAMAKAN DENGAN RESUME RJ)
+                // ==========================================================
+                $relativePath = 'files/resume/RJ/'
+                    . $tanggalFolder->format('Y') . '/'
+                    . $tanggalFolder->format('m') . '/'
+                    . $tanggalFolder->format('d') . '/'
+                    . $kunjungan;
+
+                $output = storage_path('app/public/' . $relativePath);
+                $outputDir = dirname($output);
+
+                if (!File::exists($outputDir)) {
+                    File::makeDirectory($outputDir, 0755, true);
+                }
+
+                $finalPdf = $output . '.pdf';
+
+                // ==========================================================
+                // 4. PINDAHKAN PDF HASIL GENERATOR RANAP KE FOLDER RESUME RJ
+                // ==========================================================
+                if (File::exists($finalPdf)) {
+                    File::delete($finalPdf);
+                }
+
+                File::copy($sourcePdf, $finalPdf);
+
+                if (
+                    !File::exists($finalPdf) ||
+                    File::size($finalPdf) === 0
+                ) {
+                    throw new \RuntimeException('Gagal menyimpan PDF Resume Rawat Inap ke folder Resume Medis.');
+                }
+
+                // ==========================================================
+                // 5. SIMPAN / UPDATE BERKAS KLAIM
+                // ==========================================================
+                $verify = klaim_file::where('nomor', $kunjungan)
+                    ->where('jenis', 2)
+                    ->where('status', true)
+                    ->first();
+
+                if (!$verify) {
+                    $post = new klaim_file();
+
+                    $post->jenis = 2;
+                    $post->nomor = $kunjungan;
+                    $post->title = $kunjungan . '.pdf';
+                    $post->filename = $relativePath . '.pdf';
+                    $post->status = true;
+                    $post->user = Auth::user()->ID;
+
+                    $post->save();
+                }
+
+                // ==========================================================
+                // 6. RETURN PDF UNTUK PREVIEW AJAX SMARTCLAIM
+                // ==========================================================
+                return response()->file($finalPdf, [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'inline; filename="' . $kunjungan . '.pdf"',
+                    'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+                    'Pragma' => 'no-cache',
+                    'Expires' => '0',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+
+            } catch (\Throwable $e) {
+
+                Log::error('Generate Resume Medis Ranap SmartClaim gagal', [
+                    'kunjungan' => $kunjungan,
+                    'message' => $e->getMessage(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                ]);
+
                 return response()->json([
                     'success' => false,
-                    'message' => 'Data Resume Medis tidak ditemukan.',
-                ], 404);
+                    'message' => $e->getMessage(),
+                ], 500);
             }
+        } else {
+            // ==========================================================
+            // 3. SELAIN RAWAT INAP, LANJUTKAN GENERATOR SMART CLAIM RAJAL / RADAR
+            // ==========================================================
+            $temporaryFiles = [];
+            $temporaryDocs = [];
 
-            $nopen = (string) $resume->NOPEN;
-            $isRadar = str_starts_with((string) $resume->RUANGAN, '1020201');
-            $ruanganKhusus = ['1020702', '102010103'];
-            $isKhusus = false;
+            try {
+                $dbCustom = DB::connection('db_custom');
 
-            foreach ($ruanganKhusus as $kodeRuangan) {
-                if (str_starts_with((string) $resume->RUANGAN, $kodeRuangan)) {
-                    $isKhusus = true;
-                    break;
+                // Pastikan PHPWord meng-escape karakter XML seperti <, >, dan &.
+                if (method_exists(Settings::class, 'setOutputEscapingEnabled')) {
+                    Settings::setOutputEscapingEnabled(true);
                 }
-            }
 
-            /* ---------------------------------------------------------------
-            * 2. HELPER DATA / TEKS
-            * ------------------------------------------------------------- */
-            $read = function ($row, string $key, $default = null) {
-                if (is_array($row)) {
-                    if (isset($row[$key])) {
-                        return $row[$key];
+                /* ---------------------------------------------------------------
+                * 1. DATA KUNJUNGAN UTAMA
+                * ------------------------------------------------------------- */
+                $resume = DB::table('pendaftaran.kunjungan AS pk')
+                    ->leftJoin('pendaftaran.pendaftaran AS pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+                    ->leftJoin('pendaftaran.penjamin AS pj', 'pp.NOMOR', '=', 'pj.NOPEN')
+                    ->leftJoin('master.ruangan AS ru', 'ru.ID', '=', 'pk.RUANGAN')
+                    ->leftJoin('master.dokter AS dr', 'dr.ID', '=', 'pk.DPJP')
+                    ->select(
+                        'pj.NOMOR AS NOSEP',
+                        'pp.NOMOR AS NOPEN',
+                        'pk.NOMOR AS NOMOR',
+                        'pk.RUANGAN AS RUANGAN',
+                        'pk.DPJP',
+                        DB::raw('master.getNamaLengkapPegawai(dr.NIP) AS NAMADOKTER'),
+                        'dr.NIP AS NIPDOKTER',
+                        'pp.TANGGAL AS TGLPERIKSA'
+                    )
+                    ->where('pk.NOMOR', $kunjungan)
+                    ->first();
+
+                if (!$resume) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Data Resume Medis tidak ditemukan.',
+                    ], 404);
+                }
+
+                $nopen = (string) $resume->NOPEN;
+                $isRadar = str_starts_with((string) $resume->RUANGAN, '1020201');
+                $ruanganKhusus = ['1020702', '102010103'];
+                $isKhusus = false;
+
+                foreach ($ruanganKhusus as $kodeRuangan) {
+                    if (str_starts_with((string) $resume->RUANGAN, $kodeRuangan)) {
+                        $isKhusus = true;
+                        break;
                     }
-                    foreach ($row as $column => $value) {
-                        if (strcasecmp((string) $column, $key) === 0) {
-                            return $value ?? $default;
+                }
+
+                /* ---------------------------------------------------------------
+                * 2. HELPER DATA / TEKS
+                * ------------------------------------------------------------- */
+                $read = function ($row, string $key, $default = null) {
+                    if (is_array($row)) {
+                        if (isset($row[$key])) {
+                            return $row[$key];
+                        }
+                        foreach ($row as $column => $value) {
+                            if (strcasecmp((string) $column, $key) === 0) {
+                                return $value ?? $default;
+                            }
+                        }
+                        return $default;
+                    }
+
+                    if (is_object($row)) {
+                        if (isset($row->{$key})) {
+                            return $row->{$key};
+                        }
+                        foreach (get_object_vars($row) as $column => $value) {
+                            if (strcasecmp((string) $column, $key) === 0) {
+                                return $value ?? $default;
+                            }
                         }
                     }
+
                     return $default;
-                }
+                };
 
-                if (is_object($row)) {
-                    if (isset($row->{$key})) {
-                        return $row->{$key};
+                $clean = function ($value, string $fallback = '-') {
+                    if ($value === null) {
+                        return $fallback;
                     }
-                    foreach (get_object_vars($row) as $column => $value) {
-                        if (strcasecmp((string) $column, $key) === 0) {
-                            return $value ?? $default;
+
+                    // Jika data ternyata berupa array
+                    if (is_array($value)) {
+                        $value = implode(' | ', array_map(function ($item) {
+                            if (is_array($item)) {
+                                return implode(' | ', array_map(
+                                    fn ($v) => is_scalar($v) ? (string) $v : '',
+                                    $item
+                                ));
+                            }
+
+                            return is_scalar($item) ? (string) $item : '';
+                        }, $value));
+                    }
+
+                    // Jika data berupa object
+                    if (is_object($value)) {
+                        if (method_exists($value, '__toString')) {
+                            $value = (string) $value;
+                        } else {
+                            $value = json_encode(
+                                $value,
+                                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                            ) ?: '';
                         }
                     }
-                }
 
-                return $default;
-            };
+                    if (!is_scalar($value)) {
+                        return $fallback;
+                    }
 
-            $clean = function ($value, string $fallback = '-') {
-                if ($value === null) {
-                    return $fallback;
-                }
+                    $text = (string) $value;
 
-                // Jika data ternyata berupa array
-                if (is_array($value)) {
-                    $value = implode(' | ', array_map(function ($item) {
-                        if (is_array($item)) {
-                            return implode(' | ', array_map(
-                                fn ($v) => is_scalar($v) ? (string) $v : '',
-                                $item
-                            ));
+                    $text = preg_replace('~<br\s*/?>~i', ' ', $text);
+                    $text = preg_replace('~</(?:p|div|li|tr|h[1-6])\s*>~i', ' ', $text);
+                    $text = strip_tags($text);
+                    $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                    $text = preg_replace('/[\x{00A0}\t ]+/u', ' ', $text);
+                    $text = preg_replace('/\s*\n\s*/u', ' ', $text);
+                    $text = trim($text);
+
+                    return $text === '' ? $fallback : $text;
+                };
+
+                $checked = function ($row, string $key) use ($read) {
+                    return (string) $read($row, $key, '0') === '1' ? '☑' : '☐';
+                };
+
+
+                // Decode JSON kolom resume di PHP agar tidak perlu JSON_TABLE/temp table SQL.
+                $decodeJson = function ($value): array {
+                    if (is_array($value)) {
+                        return $value;
+                    }
+                    if ($value === null || $value === '') {
+                        return [];
+                    }
+                    $decoded = json_decode((string) $value, true);
+                    return is_array($decoded) ? $decoded : [];
+                };
+
+                // Memanggil fungsi database yang sudah ada. Query tabel lainnya tetap Query Builder.
+                $callDbValue = function (string $expression, array $bindings = [], string $alias = 'hasil') use ($dbCustom) {
+                    $result = $dbCustom->query()
+                        ->selectRaw($expression . ' AS ' . $alias, $bindings)
+                        ->first();
+                    return $result->{$alias} ?? null;
+                };
+
+                $formatTanggal = function ($tanggal, string $format = 'd-m-Y H:i:s') {
+                    return $tanggal ? Carbon::parse($tanggal)->format($format) : null;
+                };
+
+                $bulanIndonesia = [
+                    1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+                    5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+                    9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+                ];
+
+                // print_r($isKhusus);
+                // die();
+
+                $getSignature = function (
+                    $visitNumber,
+                    $doctorId,
+                    $doctorNip,
+                    $doctorName,
+                    bool $allowAnyVisitSignature = false
+                ) use ($isKhusus) {
+                    // Untuk kunjungan utama, sama seperti compileResumeRj:
+                    // tanda tangan langsung dipakai jika tersimpan pada folder signatures/pegawai.
+                    $ttdKunjungan = DB::table('simrspku_klaim.tanda_tangan AS ttd')
+                        ->where('ttd.kunjungan', $visitNumber)
+                        ->whereNull('ttd.deleted_at')
+                        ->orderBy('ttd.id', 'desc')
+                        ->first();
+
+                    if ($ttdKunjungan) {
+                        $signaturePath = (string) ($ttdKunjungan->signature_path ?? '');
+                        $bolehDipakai = $allowAnyVisitSignature || Str::startsWith($signaturePath, 'signatures/pegawai'); // signatures/pegawai
+
+                        if ($bolehDipakai && $signaturePath !== '') {
+                            $candidate = storage_path('app/public/' . $signaturePath);
+                            if (is_file($candidate)) {
+                                return $candidate;
+                            }
                         }
+                    }
 
-                        return is_scalar($item) ? (string) $item : '';
-                    }, $value));
-                }
+                    // Fallback tanda tangan berdasarkan user/pegawai DPJP.
+                    $userId = DB::table('master.dokter AS dr')
+                        ->leftJoin('aplikasi.pengguna AS pe', 'pe.NIP', '=', 'dr.NIP')
+                        ->where('dr.ID', $doctorId)
+                        ->where('dr.STATUS', 1)
+                        ->value('pe.ID');
 
-                // Jika data berupa object
-                if (is_object($value)) {
-                    if (method_exists($value, '__toString')) {
-                        $value = (string) $value;
+                    if ($isKhusus) {
+                        $ttdPegawai = DB::table('simrspku_klaim.tanda_tangan_pegawai AS ttp')
+                            ->where('ttp.nip', $doctorNip)
+                            ->where('ttp.status', 1)
+                            ->inRandomOrder()
+                            ->first();
                     } else {
-                        $value = json_encode(
-                            $value,
-                            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-                        ) ?: '';
+                        $ttdPegawai = $userId
+                            ? DB::table('simrspku_klaim.tanda_tangan AS ttd')
+                                ->where('ttd.user', $userId)
+                                ->whereNull('ttd.deleted_at')
+                                ->orderBy('ttd.id', 'desc')
+                                ->first()
+                            : null;
                     }
-                }
 
-                if (!is_scalar($value)) {
-                    return $fallback;
-                }
-
-                $text = (string) $value;
-
-                $text = preg_replace('~<br\s*/?>~i', ' ', $text);
-                $text = preg_replace('~</(?:p|div|li|tr|h[1-6])\s*>~i', ' ', $text);
-                $text = strip_tags($text);
-                $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-                $text = preg_replace('/[\x{00A0}\t ]+/u', ' ', $text);
-                $text = preg_replace('/\s*\n\s*/u', ' ', $text);
-                $text = trim($text);
-
-                return $text === '' ? $fallback : $text;
-            };
-
-            $checked = function ($row, string $key) use ($read) {
-                return (string) $read($row, $key, '0') === '1' ? '☑' : '☐';
-            };
-
-
-            // Decode JSON kolom resume di PHP agar tidak perlu JSON_TABLE/temp table SQL.
-            $decodeJson = function ($value): array {
-                if (is_array($value)) {
-                    return $value;
-                }
-                if ($value === null || $value === '') {
-                    return [];
-                }
-                $decoded = json_decode((string) $value, true);
-                return is_array($decoded) ? $decoded : [];
-            };
-
-            // Memanggil fungsi database yang sudah ada. Query tabel lainnya tetap Query Builder.
-            $callDbValue = function (string $expression, array $bindings = [], string $alias = 'hasil') use ($dbCustom) {
-                $result = $dbCustom->query()
-                    ->selectRaw($expression . ' AS ' . $alias, $bindings)
-                    ->first();
-                return $result->{$alias} ?? null;
-            };
-
-            $formatTanggal = function ($tanggal, string $format = 'd-m-Y H:i:s') {
-                return $tanggal ? Carbon::parse($tanggal)->format($format) : null;
-            };
-
-            $bulanIndonesia = [
-                1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-                5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-                9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-            ];
-
-            $getSignature = function (
-                $visitNumber,
-                $doctorId,
-                $doctorNip,
-                $doctorName,
-                bool $allowAnyVisitSignature = false
-            ) use ($isKhusus) {
-                // Untuk kunjungan utama, sama seperti compileResumeRj:
-                // tanda tangan langsung dipakai jika tersimpan pada folder signatures/pegawai.
-                $ttdKunjungan = DB::table('simrspku_klaim.tanda_tangan AS ttd')
-                    ->where('ttd.kunjungan', $visitNumber)
-                    ->whereNull('ttd.deleted_at')
-                    ->orderBy('ttd.id', 'desc')
-                    ->first();
-
-                if ($ttdKunjungan) {
-                    $signaturePath = (string) ($ttdKunjungan->signature_path ?? '');
-                    $bolehDipakai = $allowAnyVisitSignature || Str::startsWith($signaturePath, 'signatures'); // signatures/pegawai
-
-                    if ($bolehDipakai && $signaturePath !== '') {
-                        $candidate = storage_path('app/public/' . $signaturePath);
+                    if ($ttdPegawai && !empty($ttdPegawai->signature_path)) {
+                        $candidate = storage_path('app/public/' . $ttdPegawai->signature_path);
                         if (is_file($candidate)) {
                             return $candidate;
                         }
                     }
-                }
 
-                // Fallback tanda tangan berdasarkan user/pegawai DPJP.
-                $userId = DB::table('master.dokter AS dr')
-                    ->leftJoin('aplikasi.pengguna AS pe', 'pe.NIP', '=', 'dr.NIP')
-                    ->where('dr.ID', $doctorId)
-                    ->where('dr.STATUS', 1)
-                    ->value('pe.ID');
+                    return null;
+                };
 
-                if ($isKhusus) {
-                    $ttdPegawai = DB::table('simrspku_klaim.tanda_tangan_pegawai AS ttp')
-                        ->where('ttp.nip', $doctorNip)
-                        ->where('ttp.status', 1)
-                        ->inRandomOrder()
-                        ->first();
-                } else {
-                    $ttdPegawai = $userId
-                        ? DB::table('simrspku_klaim.tanda_tangan AS ttd')
-                            ->where('ttd.user', $userId)
-                            ->whereNull('ttd.deleted_at')
-                            ->orderBy('ttd.id', 'desc')
-                            ->first()
-                        : null;
-                }
+                $formatMedicineRadar = function ($row) use ($read, $clean) {
+                    $racikan = $clean($read($row, 'RACIKAN'), '');
+                    return [
+                        'OBAT_NAMA' => $clean($read($row, 'NAMAOBAT')),
+                        'OBAT_JUMLAH' => $clean($read($row, 'JUMLAH')),
+                        'OBAT_DOSIS' => $clean($read($row, 'DOSIS')),
+                        'OBAT_FREKUENSI' => $clean($read($row, 'FREKUENSI')),
+                        'OBAT_CARA' => $clean($read($row, 'KETERANGAN')),
+                        'OBAT_RACIKAN' => trim(implode(' | ', array_filter([
+                            $racikan,
+                            $clean($read($row, 'PETUNJUK_RACIKAN'), ''),
+                        ]))) ?: '-',
+                    ];
+                };
 
-                if ($ttdPegawai && !empty($ttdPegawai->signature_path)) {
-                    $candidate = storage_path('app/public/' . $ttdPegawai->signature_path);
-                    if (is_file($candidate)) {
-                        return $candidate;
-                    }
-                }
-
-                return null;
-            };
-
-            $formatMedicineRadar = function ($row) use ($read, $clean) {
-                $racikan = $clean($read($row, 'RACIKAN'), '');
-                return [
-                    'OBAT_NAMA' => $clean($read($row, 'NAMAOBAT')),
-                    'OBAT_JUMLAH' => $clean($read($row, 'JUMLAH')),
-                    'OBAT_DOSIS' => $clean($read($row, 'DOSIS')),
-                    'OBAT_FREKUENSI' => $clean($read($row, 'FREKUENSI')),
-                    'OBAT_CARA' => $clean($read($row, 'KETERANGAN')),
-                    'OBAT_RACIKAN' => trim(implode(' | ', array_filter([
-                        $racikan,
+                $formatMedicineRj = function ($row) use ($read, $clean) {
+                    $catatan = array_filter([
+                        $clean($read($row, 'KETERANGAN'), ''),
+                        $clean($read($row, 'RACIKAN'), ''),
                         $clean($read($row, 'PETUNJUK_RACIKAN'), ''),
-                    ]))) ?: '-',
-                ];
-            };
+                    ], fn ($value) => $value !== '');
 
-            $formatMedicineRj = function ($row) use ($read, $clean) {
-                $catatan = array_filter([
-                    $clean($read($row, 'KETERANGAN'), ''),
-                    $clean($read($row, 'RACIKAN'), ''),
-                    $clean($read($row, 'PETUNJUK_RACIKAN'), ''),
-                ], fn ($value) => $value !== '');
+                    return [
+                        'OBAT_NAMA' => $clean($read($row, 'NAMAOBAT')),
+                        'OBAT_JUMLAH' => $clean($read($row, 'JUMLAH')),
+                        'OBAT_ATURAN' => $clean($read($row, 'ATURANPAKAI')),
+                        'OBAT_CATATAN' => $catatan ? implode(' | ', $catatan) : '-',
+                    ];
+                };
 
-                return [
-                    'OBAT_NAMA' => $clean($read($row, 'NAMAOBAT')),
-                    'OBAT_JUMLAH' => $clean($read($row, 'JUMLAH')),
-                    'OBAT_ATURAN' => $clean($read($row, 'ATURANPAKAI')),
-                    'OBAT_CATATAN' => $catatan ? implode(' | ', $catatan) : '-',
-                ];
-            };
-
-            /* ---------------------------------------------------------------
-            * 3. QUERY OBAT SESUAI TEMPLATE LAMA
-            *    Menggunakan Query Builder, menghindari JOIN rincian_tagihan yang
-            *    dapat menggandakan baris dan membuang JOIN yang tidak dipakai.
-            * ------------------------------------------------------------- */
-            $getObatRows = function (bool $radar) use ($dbCustom, $nopen) {
-                $query = $dbCustom->table('layanan.farmasi AS lf')
-                    ->join('pendaftaran.kunjungan AS pk', 'lf.KUNJUNGAN', '=', 'pk.NOMOR')
-                    ->join('inventory.barang AS ib', 'lf.FARMASI', '=', 'ib.ID')
-                    ->where('lf.STATUS', '!=', 0)
-                    ->whereIn('pk.STATUS', [1, 2])
-                    ->where('pk.NOPEN', $nopen)
-                    ->whereExists(function ($q) {
-                        $q->select('rt.REF_ID')
-                            ->from('pembayaran.rincian_tagihan AS rt')
-                            ->whereColumn('rt.REF_ID', 'lf.ID')
-                            ->where('rt.JENIS', 4);
-                    })
-                    ->orderBy('lf.RACIKAN')
-                    ->orderBy('lf.GROUP_RACIKAN');
-
-                if ($radar) {
-                    $query->join('layanan.order_resep AS o', 'o.NOMOR', '=', 'pk.REF')
-                        ->leftJoin('master.frekuensi_aturan_resep AS f', function ($join) {
-                            $join->on('lf.FREKUENSI', '=', 'f.ID')
-                                ->where('f.STATUS', '!=', 0);
+                /* ---------------------------------------------------------------
+                * 3. QUERY OBAT SESUAI TEMPLATE LAMA
+                *    Menggunakan Query Builder, menghindari JOIN rincian_tagihan yang
+                *    dapat menggandakan baris dan membuang JOIN yang tidak dipakai.
+                * ------------------------------------------------------------- */
+                $getObatRows = function (bool $radar) use ($dbCustom, $nopen) {
+                    $query = $dbCustom->table('layanan.farmasi AS lf')
+                        ->join('pendaftaran.kunjungan AS pk', 'lf.KUNJUNGAN', '=', 'pk.NOMOR')
+                        ->join('inventory.barang AS ib', 'lf.FARMASI', '=', 'ib.ID')
+                        ->where('lf.STATUS', '!=', 0)
+                        ->whereIn('pk.STATUS', [1, 2])
+                        ->where('pk.NOPEN', $nopen)
+                        ->whereExists(function ($q) {
+                            $q->select('rt.REF_ID')
+                                ->from('pembayaran.rincian_tagihan AS rt')
+                                ->whereColumn('rt.REF_ID', 'lf.ID')
+                                ->where('rt.JENIS', 4);
                         })
-                        ->where('o.RESEP_PASIEN_PULANG', 1)
-                        ->where(function ($q) {
-                            $q->where('ib.KATEGORI', 'like', '101%')
-                                ->orWhere('ib.KATEGORI', 'like', '102%');
-                        })
-                        ->select(
-                            'pk.NOPEN', 'ib.NAMA AS NAMAOBAT', 'lf.JUMLAH', 'f.FREKUENSI',
-                            'lf.DOSIS', 'lf.KETERANGAN', 'lf.PETUNJUK_RACIKAN',
-                            'lf.RACIKAN AS RACIKAN_DASAR', 'lf.GROUP_RACIKAN AS GROUP_RACIKAN',
-                            'lf.STATUS AS STATUSLAYANAN'
-                        );
-                } else {
-                    $query->leftJoin('master.referensi AS ref', function ($join) {
-                        $join->on('ref.ID', '=', 'lf.ATURAN_PAKAI')
-                            ->where('ref.JENIS', 41);
-                    })
-                        ->where('ib.KATEGORI', 'like', '101%')
-                        ->select(
-                            'pk.NOPEN', 'ib.NAMA AS NAMAOBAT', 'lf.JUMLAH',
-                            'lf.ATURAN_PAKAI', 'ref.DESKRIPSI AS DESKRIPSI_ATURAN',
-                            'lf.KETERANGAN', 'lf.PETUNJUK_RACIKAN',
-                            'lf.RACIKAN AS RACIKAN_DASAR', 'lf.GROUP_RACIKAN AS GROUP_RACIKAN',
-                            'lf.STATUS AS STATUSLAYANAN'
-                        );
-                }
+                        ->orderBy('lf.RACIKAN')
+                        ->orderBy('lf.GROUP_RACIKAN');
 
-                $rows = $query->get();
-                $rows->transform(function ($row) use ($radar) {
-                    $row->RACIKAN = (string) ($row->RACIKAN_DASAR ?? '') . (string) ($row->GROUP_RACIKAN ?? '');
-                    unset($row->RACIKAN_DASAR, $row->GROUP_RACIKAN);
-                    if (!$radar) {
-                        $row->ATURANPAKAI = $row->DESKRIPSI_ATURAN ?? $row->ATURAN_PAKAI;
-                        unset($row->DESKRIPSI_ATURAN, $row->ATURAN_PAKAI);
+                    if ($radar) {
+                        $query->join('layanan.order_resep AS o', 'o.NOMOR', '=', 'pk.REF')
+                            ->leftJoin('master.frekuensi_aturan_resep AS f', function ($join) {
+                                $join->on('lf.FREKUENSI', '=', 'f.ID')
+                                    ->where('f.STATUS', '!=', 0);
+                            })
+                            ->where('o.RESEP_PASIEN_PULANG', 1)
+                            ->where(function ($q) {
+                                $q->where('ib.KATEGORI', 'like', '101%')
+                                    ->orWhere('ib.KATEGORI', 'like', '102%');
+                            })
+                            ->select(
+                                'pk.NOPEN', 'ib.NAMA AS NAMAOBAT', 'lf.JUMLAH', 'f.FREKUENSI',
+                                'lf.DOSIS', 'lf.KETERANGAN', 'lf.PETUNJUK_RACIKAN',
+                                'lf.RACIKAN AS RACIKAN_DASAR', 'lf.GROUP_RACIKAN AS GROUP_RACIKAN',
+                                'lf.STATUS AS STATUSLAYANAN'
+                            );
+                    } else {
+                        $query->leftJoin('master.referensi AS ref', function ($join) {
+                            $join->on('ref.ID', '=', 'lf.ATURAN_PAKAI')
+                                ->where('ref.JENIS', 41);
+                        })
+                            ->where('ib.KATEGORI', 'like', '101%')
+                            ->select(
+                                'pk.NOPEN', 'ib.NAMA AS NAMAOBAT', 'lf.JUMLAH',
+                                'lf.ATURAN_PAKAI', 'ref.DESKRIPSI AS DESKRIPSI_ATURAN',
+                                'lf.KETERANGAN', 'lf.PETUNJUK_RACIKAN',
+                                'lf.RACIKAN AS RACIKAN_DASAR', 'lf.GROUP_RACIKAN AS GROUP_RACIKAN',
+                                'lf.STATUS AS STATUSLAYANAN'
+                            );
                     }
-                    return $row;
-                });
-                return $rows->all();
-            };
 
-            /* ---------------------------------------------------------------
-             * 4. QUERY RESUME UTAMA, DIAGNOSIS, PROSEDUR, OBAT, DAN TANDA TANGAN
-             *    Pengambilan data menggunakan Laravel Query Builder; fungsi database yang tersedia dipanggil via selectRaw.
-             * ------------------------------------------------------------- */
-            $signatureMain = $getSignature(
-                $resume->NOMOR,
-                $resume->DPJP,
-                $resume->NIPDOKTER,
-                $resume->NAMADOKTER,
-                false
-            );
+                    $rows = $query->get();
+                    $rows->transform(function ($row) use ($radar) {
+                        $row->RACIKAN = (string) ($row->RACIKAN_DASAR ?? '') . (string) ($row->GROUP_RACIKAN ?? '');
+                        unset($row->RACIKAN_DASAR, $row->GROUP_RACIKAN);
+                        if (!$radar) {
+                            $row->ATURANPAKAI = $row->DESKRIPSI_ATURAN ?? $row->ATURAN_PAKAI;
+                            unset($row->DESKRIPSI_ATURAN, $row->ATURAN_PAKAI);
+                        }
+                        return $row;
+                    });
+                    return $rows->all();
+                };
 
-            // print_r($signatureMain);
-            // die();
+                /* ---------------------------------------------------------------
+                 * 4. QUERY RESUME UTAMA, DIAGNOSIS, PROSEDUR, OBAT, DAN TANDA TANGAN
+                 *    Pengambilan data menggunakan Laravel Query Builder; fungsi database yang tersedia dipanggil via selectRaw.
+                 * ------------------------------------------------------------- */
+                $signatureMain = $getSignature(
+                    $resume->NOMOR,
+                    $resume->DPJP,
+                    $resume->NIPDOKTER,
+                    $resume->NAMADOKTER,
+                    false
+                );
 
-            if (!$signatureMain) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Tanda tangan Dokter DPJP ({$resume->NAMADOKTER}) pada Resume Utama tidak ditemukan.",
-                ], 404);
-            }
+                // print_r($signatureMain);
+                // die();
 
-            $obatRows = $getObatRows($isRadar);
-
-            $diagnosaUtamaRows = [];
-            $diagnosaSekunderRows = [];
-            $prosedurRows = [];
-            $resumeRadarRow = null;
-
-            // print_r($isRadar);
-            // die();
-
-            if ($isRadar) {
-                /* =============================================================
-                 * A. DATA RESUME UTAMA RAWAT DARURAT
-                 *    Semua relasi tabel memakai Laravel Query Builder.
-                 *    Fungsi SIMRS existing dipanggil melalui selectRaw.
-                 * =========================================================== */
-                $patient = $dbCustom->table('pendaftaran.pendaftaran AS pd')
-                    ->join('master.pasien AS p', 'p.NORM', '=', 'pd.NORM')
-                    ->leftJoin('master.referensi AS rjk', function ($join) {
-                        $join->on('p.JENIS_KELAMIN', '=', 'rjk.ID')->where('rjk.JENIS', 2);
-                    })
-                    ->where('pd.NOMOR', $nopen)
-                    ->where('pd.STATUS', '!=', 0)
-                    ->whereExists(function ($q) {
-                        $q->select('tp.NOPEN')->from('pendaftaran.tujuan_pasien AS tp')
-                            ->whereColumn('tp.NOPEN', 'pd.NOMOR');
-                    })
-                    ->select(
-                        'pd.NOMOR AS NOPEN', 'pd.NORM AS NORM_CEK', 'pd.TANGGAL AS TANGGAL_REG',
-                        'p.NORM', 'p.TANGGAL_LAHIR', 'p.JENIS_KELAMIN', 'p.TEMPAT_LAHIR',
-                        'rjk.DESKRIPSI AS JENISKELAMIN'
-                    )
-                    ->first();
-
-                if (!$patient) {
+                if (!$signatureMain) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'Data Resume Medis Radar dari query resume utama tidak ditemukan.',
+                        'message' => "Tanda tangan Dokter DPJP ({$resume->NAMADOKTER}) pada Resume Utama tidak ditemukan.",
                     ], 404);
                 }
 
-                $inst = $dbCustom->table('aplikasi.instansi AS ai')
-                    ->join('master.ppk AS mp', 'ai.PPK', '=', 'mp.ID')
-                    ->join('master.wilayah AS w', 'mp.WILAYAH', '=', 'w.ID')
-                    ->select(
-                        'ai.PPK', 'mp.NAMA', 'w.DESKRIPSI AS KOTA', 'mp.ALAMAT',
-                        'mp.TELEPON', 'mp.FAX', 'ai.EMAIL', 'ai.WEBSITE'
-                    )
-                    ->first();
-
-                $pl = $dbCustom->table('layanan.pasien_pulang')
-                    ->where('NOPEN', $nopen)->where('STATUS', 1)->first();
-                $pk = $pl? $dbCustom->table('pendaftaran.kunjungan')
-                    ->where('NOMOR', $pl->KUNJUNGAN)->where('STATUS', '!=', 0)->first() : null;
-                $pj = $dbCustom->table('pendaftaran.penjamin')->where('NOPEN', $nopen)->first();
-                $caraBayar = $pj ? $dbCustom->table('master.referensi')
-                    ->where('ID', $pj->JENIS)->where('JENIS', 10)->value('DESKRIPSI') : null;
-                $tagihanPendaftaran = $dbCustom->table('pembayaran.tagihan_pendaftaran AS tpdf')
-                    ->where('tpdf.PENDAFTARAN', $nopen)->where('tpdf.UTAMA', 1)
-                    ->where('tpdf.STATUS', '!=', 0)->first();
-                $tagihan = $tagihanPendaftaran ? $dbCustom->table('pembayaran.tagihan')
-                    ->where('ID', $tagihanPendaftaran->TAGIHAN)->where('STATUS', '!=', 0)->first() : null;
-                $rm = $dbCustom->table('medicalrecord.resume')->where('NOPEN', $nopen)
-                    ->where('STATUS', '!=', 0)->first();
-                $keluarga = $dbCustom->table('master.keluarga_pasien')->where('NORM', $patient->NORM)->first();
-                $penanggungJawab = $dbCustom->table('pendaftaran.penanggung_jawab_pasien')
-                    ->where('NOPEN', $nopen)->first();
-                $pengantar = $dbCustom->table('pendaftaran.pengantar_pasien')
-                    ->where('NOPEN', $nopen)->first();
-                $tujuan = $dbCustom->table('pendaftaran.tujuan_pasien')->where('NOPEN', $nopen)->first();
-
-                $ruangan = $pk ? $dbCustom->table('master.ruangan')->where('ID', $pk->RUANGAN)->where('JENIS', 5)->first() : null;
-                $ruangKamarTidur = ($pk && $pk->RUANG_KAMAR_TIDUR)
-                    ? $dbCustom->table('master.ruang_kamar_tidur')->where('ID', $pk->RUANG_KAMAR_TIDUR)->first() : null;
-                $ruangKamar = $ruangKamarTidur
-                    ? $dbCustom->table('master.ruang_kamar')->where('ID', $ruangKamarTidur->RUANG_KAMAR)->value('KAMAR') : null;
-                $dokterPulang = ($pl && $pl->DOKTER)
-                    ? $dbCustom->table('master.dokter')->where('ID', $pl->DOKTER)->first() : null;
-                $pegawaiDokterPulang = $dokterPulang
-                    ? $dbCustom->table('master.pegawai')->where('NIP', $dokterPulang->NIP)->first() : null;
-                $keadaanKeluar = ($pl && $pl->KEADAAN)
-                    ? $dbCustom->table('master.referensi')->where('ID', $pl->KEADAAN)->where('JENIS', 46)->first() : null;
-                $caraKeluar = ($pl && $pl->CARA)
-                    ? $dbCustom->table('master.referensi')->where('ID', $pl->CARA)->where('JENIS', 45)->first() : null;
-
-                $anamnesis = $pk ? $dbCustom->table('medicalrecord.anamnesis')
-                    ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
-                if (!$anamnesis || $anamnesis->DESKRIPSI === null) {
-                    $anamnesisFallback = $dbCustom->table('medicalrecord.anamnesis AS a')
-                        ->join('pendaftaran.kunjungan AS kg', 'a.KUNJUNGAN', '=', 'kg.NOMOR')
-                        ->join('master.ruangan AS rg', 'kg.RUANGAN', '=', 'rg.ID')
-                        ->where('a.PENDAFTARAN', $nopen)->where('kg.STATUS', '!=', 0)
-                        ->where('rg.JENIS_KUNJUNGAN', 3)->orderByDesc('a.TANGGAL')->value('a.DESKRIPSI');
-                    $anamnesisText = $anamnesisFallback;
-                } else {
-                    $anamnesisText = $anamnesis->DESKRIPSI;
-                }
-
-                $rpp = $pk ? $dbCustom->table('medicalrecord.rpp')->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
-                if (!$rpp || $rpp->DESKRIPSI === null) {
-                    $rppText = $dbCustom->table('medicalrecord.rpp AS rp')
-                        ->join('pendaftaran.kunjungan AS pkrp', 'pkrp.NOMOR', '=', 'rp.KUNJUNGAN')
-                        ->where('pkrp.NOPEN', $nopen)->orderBy('rp.TANGGAL')->value('rp.DESKRIPSI');
-                } else {
-                    $rppText = $rpp->DESKRIPSI;
-                }
-                $rps = $pk ? $dbCustom->table('medicalrecord.rps')->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
-                if (!$rps || $rps->DESKRIPSI === null) {
-                    $rpsText = $dbCustom->table('medicalrecord.rps AS rp')
-                        ->join('pendaftaran.kunjungan AS pkrp', 'pkrp.NOMOR', '=', 'rp.KUNJUNGAN')
-                        ->where('pkrp.NOPEN', $nopen)->orderBy('rp.TANGGAL')->value('rp.DESKRIPSI');
-                } else {
-                    $rpsText = $rps->DESKRIPSI;
-                }
-                $keluhan = $pk ? $dbCustom->table('medicalrecord.keluhan_utama')
-                    ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
-                $keluhanText = $keluhan->DESKRIPSI ?? $dbCustom->table('medicalrecord.keluhan_utama AS ku')
-                    ->join('pendaftaran.kunjungan AS pku', 'pku.NOMOR', '=', 'ku.KUNJUNGAN')
-                    ->where('pku.NOPEN', $nopen)->whereNull('pku.REF')->orderByDesc('ku.TANGGAL')->value('ku.DESKRIPSI');
-                if ($keluhanText === '-') $keluhanText = 'Tidak Ada';
-
-                $nyeri = $dbCustom->table('medicalrecord.penilaian_nyeri AS pn')
-                    ->join('pendaftaran.kunjungan AS pkrp', 'pkrp.NOMOR', '=', 'pn.KUNJUNGAN')
-                    ->leftJoin('master.referensi AS mny', function ($join) {
-                        $join->on('pn.METODE', '=', 'mny.ID')->where('mny.JENIS', 71);
-                    })
-                    ->where('pkrp.NOPEN', $nopen)->select('pn.NYERI', 'mny.DESKRIPSI AS METODE')->first();
-                $nyeriText = in_array((int) ($caraKeluar->ID ?? 0), [6, 7], true)
-                    ? 'Tidak ada'
-                    : ($nyeri ? (round((float) $nyeri->NYERI) . ' Metode : ' . ($nyeri->METODE ?? '')) : null);
-
-                $tvDirect = $pk ? $dbCustom->table('medicalrecord.tanda_vital')->where('KUNJUNGAN', $pk->NOMOR)
-                    ->where('STATUS', '!=', 0)->first() : null;
-                $tingkatKesadaran = ($tvDirect && $tvDirect->TINGKAT_KESADARAN)
-                    ? $dbCustom->table('master.referensi')->where('ID', $tvDirect->TINGKAT_KESADARAN)->where('JENIS', 179)->value('DESKRIPSI') : null;
-                $tvTerbaru = $dbCustom->table('medicalrecord.tanda_vital AS tv')
-                    ->join('pendaftaran.kunjungan AS pkt', 'tv.KUNJUNGAN', '=', 'pkt.NOMOR')
-                    ->join('layanan.pasien_pulang AS plt', 'pkt.NOMOR', '=', 'plt.KUNJUNGAN')
-                    ->where('plt.NOPEN', $nopen)->where('plt.STATUS', 1)->where('pkt.STATUS', '!=', 0)
-                    ->where('tv.STATUS', '!=', 0)->orderByDesc('tv.WAKTU_PEMERIKSAAN')->first();
-
-                $rencanaTerapi = $pk ? $dbCustom->table('medicalrecord.rencana_terapi')
-                    ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->value('DESKRIPSI') : null;
-                $edukasi = $pk ? $dbCustom->table('medicalrecord.edukasi_emergency')
-                    ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
-                if (!$edukasi) {
-                    $edukasi = $dbCustom->table('medicalrecord.edukasi_emergency AS e')
-                        ->join('pendaftaran.kunjungan AS ev', 'e.KUNJUNGAN', '=', 'ev.NOMOR')
-                        ->where('ev.NOPEN', $nopen)->where('e.STATUS', '!=', 0)->orderByDesc('e.TANGGAL')->first();
-                }
-                $jadwalKontrol = $pk ? $dbCustom->table('medicalrecord.jadwal_kontrol')
-                    ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
-                $ruangKontrol = $jadwalKontrol
-                    ? $dbCustom->table('master.ruangan')->where('ID', $jadwalKontrol->RUANGAN)->where('STATUS', '!=', 0)->value('DESKRIPSI') : null;
-
-                $jsonResume = $rm ?: (object) [];
-                $jsonHasilLab = $decodeJson($jsonResume->HASIL_LAB ?? null);
-                $hasilLabIds = collect($jsonHasilLab)->pluck('ID')->filter()->unique()->values()->all();
-                $hasilLabText = $jsonResume->DESKRIPSI_HASIL_LAB ?? null;
-                if ($hasilLabText === '') {
-                    $hasilLabRows = empty($hasilLabIds) ? collect() : $dbCustom->table('layanan.hasil_lab AS hlab')
-                        ->leftJoin('master.parameter_tindakan_lab AS ptl', function ($join) {
-                            $join->on('hlab.PARAMETER_TINDAKAN', '=', 'ptl.ID')->where('ptl.STATUS', '!=', 0);
-                        })
-                        ->leftJoin('master.referensi AS sl', function ($join) {
-                            $join->on('ptl.SATUAN', '=', 'sl.ID')->where('sl.JENIS', 35);
-                        })
-                        ->whereIn('hlab.ID', $hasilLabIds)->where('hlab.STATUS', '!=', 0)
-                        ->orderBy('hlab.TANGGAL')->get(['hlab.TANGGAL', 'ptl.PARAMETER', 'hlab.HASIL', 'sl.DESKRIPSI AS SATUAN']);
-                    $hasilLabGroups = [];
-                    foreach ($hasilLabRows as $lab) {
-                        $tgl = $lab->TANGGAL ? Carbon::parse($lab->TANGGAL)->format('d-m-Y') : '';
-                        $hasilLabGroups[$tgl][] = ($lab->PARAMETER ?? '') . '=' . ($lab->HASIL ?? '') . ' ' . ($lab->SATUAN ?? '');
-                    }
-                    $hasilLabLines = [];
-                    foreach ($hasilLabGroups as $tgl => $items) {
-                        $hasilLabLines[] = 'Tgl Hasil ' . $tgl . ', ' . implode(',', $items);
-                    }
-                    $hasilLabText = implode("\r", $hasilLabLines);
-                }
-
-                $jsonHasilRad = $decodeJson($jsonResume->HASIL_RAD ?? null);
-                $hasilRadIds = collect($jsonHasilRad)->pluck('ID')->filter()->unique()->values()->all();
-                $hasilRadText = $jsonResume->DESKRIPSI_HASIL_RAD ?? null;
-                if ($hasilRadText === '') {
-                    $hasilRadRows = empty($hasilRadIds) ? collect() : $dbCustom->table('layanan.hasil_rad AS hr')
-                        ->join('layanan.tindakan_medis AS tm', function ($join) {
-                            $join->on('hr.TINDAKAN_MEDIS', '=', 'tm.ID')->where('tm.STATUS', '!=', 0);
-                        })
-                        ->join('master.tindakan AS t', 'tm.TINDAKAN', '=', 't.ID')
-                        ->whereIn('hr.ID', $hasilRadIds)->where('hr.STATUS', '!=', 0)
-                        ->get(['t.NAMA', 'hr.KESAN']);
-                    $hasilRadText = $hasilRadRows->map(fn ($x) => $x->NAMA . ' = ' . $x->KESAN)->implode(',');
-                }
-
-                $tanggalDaftarAwal = null;
-                if ($tagihanPendaftaran) {
-                    $tanggalDaftarAwal = $dbCustom->table('pendaftaran.pendaftaran AS p1')
-                        ->join('pembayaran.tagihan_pendaftaran AS tp1', 'p1.NOMOR', '=', 'tp1.PENDAFTARAN')
-                        ->where('tp1.TAGIHAN', $tagihanPendaftaran->TAGIHAN)->where('tp1.STATUS', '!=', 0)
-                        ->orderBy('p1.TANGGAL')->value('p1.TANGGAL');
-                }
-
-                $inapSebelumnya = $dbCustom->table('pendaftaran.kunjungan AS k')
-                    ->join('pendaftaran.pendaftaran AS d', 'k.NOPEN', '=', 'd.NOMOR')
-                    ->join('master.ruangan AS ri', 'k.RUANGAN', '=', 'ri.ID')
-                    ->leftJoin('medicalrecord.perencanaan_rawat_inap AS pri', function ($join) {
-                        $join->on('pri.KUNJUNGAN', '=', 'k.NOMOR')->where('pri.STATUS', '!=', 0);
-                    })
-                    ->where('k.STATUS', '!=', 0)->whereNotIn('ri.JENIS_KUNJUNGAN', [0, 3, 4, 5, 6, 11, 13, 14])
-                    ->where('d.STATUS', '!=', 0)->where('d.NORM', $patient->NORM)
-                    ->where('d.TANGGAL', '<', $patient->TANGGAL_REG)
-                    ->orderByDesc('d.TANGGAL')->select('pri.INDIKASI', 'pri.DESKRIPSI')->first();
-                $indikasiRanap = $inapSebelumnya
-                    ? (($inapSebelumnya->INDIKASI ?? '') . "\r" . ($inapSebelumnya->DESKRIPSI ?? '')) : null;
-
-                $diagnosaIcd10Rows = $dbCustom->table('medicalrecord.diagnosa AS dgg')
-                    ->where('dgg.NOPEN', $nopen)->where('dgg.STATUS', 1)->where('dgg.INA_GROUPER', 1)
-                    ->orderBy('dgg.UTAMA')->orderBy('dgg.ID')->get(['dgg.DIAGNOSA', 'dgg.UTAMA', 'dgg.ID']);
-                $diagnosaIcd10 = $diagnosaIcd10Rows->pluck('DIAGNOSA')->filter(fn ($x) => $x !== null && $x !== '')->unique()->values();
-                $diagnosaIcd10Terakhir = $diagnosaIcd10Rows->sortByDesc('DIAGNOSA')->first();
-                $diagnosaIcd10Text = (($diagnosaIcd10Terakhir->DIAGNOSA ?? null) === '')
-                    ? 'Tidak ada tambahan diagnosa Dokter'
-                    : ($diagnosaIcd10->isEmpty() ? null : $diagnosaIcd10->implode(','));
-
-                $diagnosaIcd9Rows = $dbCustom->table('medicalrecord.prosedur AS psr')
-                    ->where('psr.NOPEN', $nopen)->where('psr.STATUS', 1)->get(['psr.KODE', 'psr.TINDAKAN']);
-                $diagnosaIcd9Kodes = $diagnosaIcd9Rows->pluck('KODE')->filter()->unique()->values();
-                $diagnosaIcd9Tindakan = $diagnosaIcd9Rows->pluck('TINDAKAN')->filter(fn ($x) => $x !== null && $x !== '')->unique()->values();
-                $diagnosaIcd9Text = $diagnosaIcd9Kodes->isEmpty()
-                    ? 'Tidak ada tambahan'
-                    : '(' . $diagnosaIcd9Kodes->implode(',') . ') ' . $diagnosaIcd9Tindakan->implode(',');
-
-                $statusJsonProsedur = $decodeJson($jsonResume->DIAGNOSA_PROSEDUR ?? null);
-                $statusDiagUtama = collect($statusJsonProsedur)->first(fn ($x) => (int) ($x['UTAMA'] ?? 0) === 1);
-                $statusDiagSekunder = collect($statusJsonProsedur)->first(fn ($x) => (int) ($x['UTAMA'] ?? 0) === 2);
-                $functionsResume = $dbCustom->query()->selectRaw(
-                    'master.getKodeICD9CM(?) AS STS_PROSEDUR,
-                     master.getDiagnosa(?, 1) AS DIAGNOSAUTAMA,
-                     master.getKodeDiagnosa(?, 1) AS KODEDIAGNOSAUTAMA,
-                     master.getDiagnosa(?, 2) AS DIAGNOSASEKUNDER,
-                     master.getKodeDiagnosa(?, 2) AS KODEDIAGNOSASEKUNDER,
-                     IFNULL(layanan.getResepPulang(?), 0) AS RESEPPULANG,
-                     master.getJawabanKonsul(?) AS JAWABAN_KONSUL',
-                    [$nopen, $nopen, $nopen, $nopen, $nopen, $nopen, $nopen]
-                )->first();
-
-                $resumeRadarRow = (object) [];
-                $resumeRadarRow->IDPPK = $inst->PPK ?? null;
-                $resumeRadarRow->NAMAINSTANSI = isset($inst->NAMA) ? mb_strtoupper($inst->NAMA) : null;
-                $resumeRadarRow->KOTA = $inst->KOTA ?? null;
-                $resumeRadarRow->ALAMATINST = $inst->ALAMAT ?? null;
-                $resumeRadarRow->TLP = $inst->TELEPON ?? null;
-                $resumeRadarRow->FAX = $inst->FAX ?? null;
-                $resumeRadarRow->EMAIL = $inst->EMAIL ?? null;
-                $resumeRadarRow->WEBSITE = $inst->WEBSITE ?? null;
-                $normAngka = str_pad((string) $patient->NORM, 8, '0', STR_PAD_LEFT);
-                $resumeRadarRow->NORM = substr($normAngka, 0, 2) . '-' . substr($normAngka, 2, 2) . '-' . substr($normAngka, 4, 2) . '-' . substr($normAngka, 6);
-                $resumeRadarRow->NO_RM = $normAngka;
-                $resumeRadarRow->NAMALENGKAP = $callDbValue('master.getNamaLengkap(?)', [$patient->NORM]);
-                $resumeRadarRow->TANGGAL_LAHIR = $formatTanggal($patient->TANGGAL_LAHIR, 'd-m-Y');
-                $resumeRadarRow->JENISKELAMIN = $patient->JENISKELAMIN;
-                $resumeRadarRow->TGLREG = $formatTanggal($patient->TANGGAL_REG);
-                $resumeRadarRow->TGLKELUAR = $formatTanggal($pl->TANGGAL ?? null);
-                $dateSurat = $pl->TANGGAL ?? $patient->TANGGAL_REG;
-                $carbonSurat = $dateSurat ? Carbon::parse($dateSurat) : Carbon::now();
-                $resumeRadarRow->TGLSURAT = $carbonSurat->day . ' ' . $bulanIndonesia[$carbonSurat->month] . ' ' . $carbonSurat->year;
-                $resumeRadarRow->TANGGALKELUAR = $formatTanggal($patient->TANGGAL_REG, 'd-m-Y');
-                $resumeRadarRow->RUANG_RAWAT_TERAKHIR = $ruangan
-                    ? trim($ruangan->DESKRIPSI . (($ruangKamar !== null && $ruangKamar !== '') ? ' - ' . $ruangKamar : '')) : null;
-                $resumeRadarRow->CARA_BAYAR = $caraBayar;
-                $resumeRadarRow->NOPEN = $nopen;
-                $resumeRadarRow->NORM_CEK = $patient->NORM;
-                $resumeRadarRow->ANAMNESIS = ($anamnesisText === '-' || $anamnesisText === null || $anamnesisText === '') ? 'Tidak Ada' : $anamnesisText;
-                $resumeRadarRow->RPP = ($rppText === '-' || $rppText === null || $rppText === '') ? 'Tidak Ada' : $rppText;
-                $resumeRadarRow->RPS = ($rpsText === '-' || $rpsText === null || $rpsText === '') ? 'Tidak Ada' : $rpsText;
-                $resumeRadarRow->keluhan_utama = ($keluhanText === '-' || $keluhanText === null || $keluhanText === '') ? 'Tidak Ada' : $keluhanText;
-                $resumeRadarRow->NYERI = $nyeriText;
-                $resumeRadarRow->KESADARAN = $tvDirect->KESADARAN ?? null;
-                $resumeRadarRow->TINGKAT_KESADARAN = $tingkatKesadaran;
-                $resumeRadarRow->TEKANAN_DARAH = ($tvTerbaru && $tvTerbaru->SISTOLIK !== null && $tvTerbaru->DISTOLIK !== null)
-                    ? round((float) $tvTerbaru->SISTOLIK) . '/' . round((float) $tvTerbaru->DISTOLIK) : null;
-                $resumeRadarRow->KEADAANUMUM = $tvTerbaru->KEADAAN_UMUM ?? null;
-                $resumeRadarRow->FREKUENSI_NADI = isset($tvTerbaru->FREKUENSI_NADI) ? round((float) $tvTerbaru->FREKUENSI_NADI) : null;
-                $resumeRadarRow->FREKUENSI_NAFAS = isset($tvTerbaru->FREKUENSI_NAFAS) ? round((float) $tvTerbaru->FREKUENSI_NAFAS) : null;
-                $resumeRadarRow->SUHU = isset($tvTerbaru->SUHU) ? round((float) $tvTerbaru->SUHU) : null;
-                $resumeRadarRow->SATURASI_O2 = isset($tvTerbaru->SATURASI_O2) ? round((float) $tvTerbaru->SATURASI_O2) : null;
-                $resumeRadarRow->GCS = isset($tvTerbaru->GCS) ? round((float) $tvTerbaru->GCS) : null;
-                $resumeRadarRow->rencana_terapi = $rencanaTerapi;
-                $resumeRadarRow->DESKRIPSI_KONSUL = $jsonResume->DESKRIPSI_KONSUL ?? null;
-                $resumeRadarRow->EDUKASI = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : ($edukasi->EDUKASI ?? null);
-                $resumeRadarRow->KEMBALI_KE_UGD = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : ($edukasi->KEMBALI_KE_UGD ?? null);
-                $resumeRadarRow->NOMOR_KONTROL = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : ($jadwalKontrol->NOMOR ?? null);
-                $resumeRadarRow->TANGGAL_KONTROL = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? null : ($jadwalKontrol->TANGGAL ?? null);
-                $resumeRadarRow->RUANG_KONTROL = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : $ruangKontrol;
-                $resumeRadarRow->NOMOR_REFERENSI = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : ($jadwalKontrol->NOMOR_REFERENSI ?? null);
-                $resumeRadarRow->POLIKLINIK_RS = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 0 : (($jadwalKontrol && $jadwalKontrol->NOMOR) ? 1 : 0);
-                $resumeRadarRow->INDIKASI_RAWAT_INAP = $jsonResume->INDIKASI_RAWAT_INAP ?? null;
-                $resumeRadarRow->INDIKASI_RANAP = $indikasiRanap;
-                $resumeRadarRow->DPJP = ($pl && $pl->DOKTER && $pegawaiDokterPulang)
-                    ? $callDbValue('master.getNamaLengkapPegawai(?)', [$pegawaiDokterPulang->NIP])
-                    : $callDbValue('master.getDPJP(?, 2)', [$nopen]);
-                $resumeRadarRow->NIP = $tujuan && $tujuan->DOKTER
-                    ? $dbCustom->table('master.dokter')->where('ID', $tujuan->DOKTER)->value('NIP') : null;
-                $konsultasi = $jsonResume->DESKRIPSI_KONSUL ?? null;
-                if ($konsultasi === '-' || $konsultasi === '') $konsultasi = $functionsResume->JAWABAN_KONSUL ?? null;
-                $resumeRadarRow->KONSULTASI = ($konsultasi === null || $konsultasi === '') ? 'Tidak Ada' : $konsultasi;
-                $resumeRadarRow->HARI_INI = Carbon::now()->format('Y-m-d H:i:s');
-                $tanggalHariIni = Carbon::parse($patient->TANGGAL_REG);
-                $resumeRadarRow->TANGGAL_HARI_INI = $tanggalHariIni->day . ' ' . $bulanIndonesia[$tanggalHariIni->month] . ' ' . $tanggalHariIni->year;
-                $resumeRadarRow->KEADAAN_KELUAR = $keadaanKeluar->DESKRIPSI ?? null;
-                $resumeRadarRow->PENANGGUNG_JAWAB_PASIEN = !empty($penanggungJawab->NAMA)
-                    ? $penanggungJawab->NAMA
-                    : (!empty($pengantar->NAMA) ? $pengantar->NAMA : 'Mohon Inputkan Data Penanggungjawab/Pengantar Pasien');
-                $resumeRadarRow->NAMA_KELUARGA_PASIEN = $keluarga->NAMA ?? null;
-                $resumeRadarRow->DOKTER = $resumeRadarRow->NIP
-                    ? $callDbValue('master.getNamaLengkapPegawai(?)', [$resumeRadarRow->NIP]) : null;
-                $resumeRadarRow->SEMBUH = (int) (($keadaanKeluar->ID ?? 0) === 1);
-                $resumeRadarRow->MEMBAIK = (int) (($keadaanKeluar->ID ?? 0) === 2);
-                $resumeRadarRow->BELUM_SEMBUH = (int) (($keadaanKeluar->ID ?? 0) === 3);
-                $resumeRadarRow->MENINGGAL_KURANG48 = (int) (($keadaanKeluar->ID ?? 0) === 4);
-                $resumeRadarRow->MENINGGAL_LEBIH48 = (int) (($keadaanKeluar->ID ?? 0) === 5);
-                $resumeRadarRow->KDOA = (int) (($keadaanKeluar->ID ?? 0) === 6);
-                $resumeRadarRow->KRUJUK = (int) (($keadaanKeluar->ID ?? 0) === 7);
-                $resumeRadarRow->CARA_KELUAR = $caraKeluar->DESKRIPSI ?? null;
-                $resumeRadarRow->DIIJINKAN_PULANG = (int) (($caraKeluar->ID ?? 0) === 1);
-                $resumeRadarRow->PULANG_PAKSA = (int) (($caraKeluar->ID ?? 0) === 2);
-                $resumeRadarRow->DIRUJUK = (int) (($caraKeluar->ID ?? 0) === 3);
-                $resumeRadarRow->LAIN_LAIN = (int) (($caraKeluar->ID ?? 0) === 4);
-                $resumeRadarRow->PINDAH_RS = (int) (($caraKeluar->ID ?? 0) === 5);
-                $resumeRadarRow->CMENINGGAL = (int) (($caraKeluar->ID ?? 0) === 6);
-                $resumeRadarRow->CDOA = (int) (($caraKeluar->ID ?? 0) === 7);
-                $alergi = $jsonResume->ALERGI_REAKSI_OBAT ?? null;
-                $resumeRadarRow->ALERGI = ($alergi === '-' || $alergi === '' || $alergi === null) ? 'Tidak Ada' : $alergi;
-                $resumeRadarRow->LAB = $hasilLabText;
-                $resumeRadarRow->RAD = $hasilRadText;
-                $resumeRadarRow->DESKRIPSI_HASIL_PENUNJANG_LAINYA = $jsonResume->DESKRIPSI_HASIL_PENUNJANG_LAINYA ?? null;
-                $resumeRadarRow->DIAGNOSA_DOKTER_ICD10 = $diagnosaIcd10Text;
-                $resumeRadarRow->DIAGNOSA_DOKTER_ICD9 = $diagnosaIcd9Text;
-                $diet = $jsonResume->RENCANA_DIET ?? null;
-                $resumeRadarRow->RENCANA_DIET = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) || $diet === '' ? 'Tidak Ada' : $diet;
-                $resumeRadarRow->BERKAS_LAB = ($tagihan && $tagihan->LABORATORIUM !== null && (string) $tagihan->LABORATORIUM !== '0,00') ? 'Terlampir' : 'Tidak Ada';
-                $resumeRadarRow->BERKAS_RAD = ($tagihan && $tagihan->RADIOLOGI !== null && (string) $tagihan->RADIOLOGI !== '0,00') ? 'Terlampir' : 'Tidak Ada';
-                $resumeRadarRow->TGL_DAFTAR_AWAL = $formatTanggal($tanggalDaftarAwal);
-                $resumeRadarRow->RESEPPULANG = $functionsResume->RESEPPULANG ?? 0;
-                $resumeRadarRow->STS_DIAG_UTAMA = $statusDiagUtama['ID'] ?? 0;
-                $resumeRadarRow->STS_DIAG_SEKUNDER = $statusDiagSekunder['ID'] ?? 0;
-                $resumeRadarRow->STS_PROSEDUR = $functionsResume->STS_PROSEDUR ?? 0;
-                $resumeRadarRow->DIAGNOSAUTAMA = isset($functionsResume->DIAGNOSAUTAMA) ? mb_strtoupper($functionsResume->DIAGNOSAUTAMA) : null;
-                $resumeRadarRow->KODEDIAGNOSAUTAMA = $functionsResume->KODEDIAGNOSAUTAMA ?? null;
-                $resumeRadarRow->DIAGNOSASEKUNDER = $functionsResume->DIAGNOSASEKUNDER ?? null;
-                $resumeRadarRow->KODEDIAGNOSASEKUNDER = $functionsResume->KODEDIAGNOSASEKUNDER ?? null;
-                $fisik = $dbCustom->table('medicalrecord.pemeriksaan_fisik')
-                    ->where('PENDAFTARAN', $nopen)->orderByDesc('TANGGAL')->value('DESKRIPSI');
-                $resumeRadarRow->FISIK = $fisik ? str_replace(['<div', '<p'], ['<br><div', '<br><p'], $fisik) : null;
-
-                /* =============================================================
-                 * B. DIAGNOSIS / PROSEDUR / FARMASI. JSON diproses di PHP;
-                 *    detail tabel dibaca melalui Query Builder, tanpa temp table.
-                 * =========================================================== */
-                $resumeJsonRecord = $rm ?: (object) [];
-                $jsonProsedur = $decodeJson($resumeJsonRecord->DIAGNOSA_PROSEDUR ?? null);
-                $jsonFarmasi = $decodeJson($resumeJsonRecord->DIAGNOSA_FARMASI ?? null);
-                $jsonAllDiagnosisIds = [];
-                $jsonAllDiagnosisIdsByU = [1 => [], 2 => []];
-                $allProcedureIds = [];
-                $procedureLinesByU = [1 => [], 2 => []];
-                $pharmacyLinesByU = [1 => [], 2 => []];
-
-                foreach ($jsonProsedur as $diagItem) {
-                    $utama = (int) ($diagItem['UTAMA'] ?? 0);
-                    $id = (int) ($diagItem['ID'] ?? 0);
-                    if ($id > 0) {
-                        $jsonAllDiagnosisIds[$id] = true;
-                        if (isset($jsonAllDiagnosisIdsByU[$utama])) $jsonAllDiagnosisIdsByU[$utama][$id] = true;
-                    }
-                    foreach (($diagItem['PROSEDUR'] ?? []) as $line) {
-                        $line['ID_DIAGNOSA_JSON'] = $id;
-                        $line['UTAMA_JSON'] = $utama;
-                        $procedureLinesByU[$utama][$id][] = $line;
-                        if (!empty($line['IDPROSEDUR'])) $allProcedureIds[] = $line['IDPROSEDUR'];
-                    }
-                    if (empty($diagItem['PROSEDUR'])) $procedureLinesByU[$utama][$id] = [];
-                }
-                foreach ($jsonFarmasi as $diagItem) {
-                    $utama = (int) ($diagItem['UTAMA'] ?? 0);
-                    $id = (int) ($diagItem['ID'] ?? 0);
-                    if ($id > 0) {
-                        $jsonAllDiagnosisIds[$id] = true;
-                        if (isset($jsonAllDiagnosisIdsByU[$utama])) $jsonAllDiagnosisIdsByU[$utama][$id] = true;
-                    }
-                    foreach (($diagItem['FARMASI'] ?? []) as $line) {
-                        $line['ID_DIAGNOSA_JSON'] = $id;
-                        $line['UTAMA_JSON'] = $utama;
-                        $pharmacyLinesByU[$utama][$id][] = $line;
-                    }
-                    if (empty($diagItem['FARMASI'])) $pharmacyLinesByU[$utama][$id] = [];
-                }
-                // TEMP_DATA_FARMASI_TEMP versi lama memakai DISTINCT pada diagnosis, farmasi, dan nama barang.
-                foreach ($pharmacyLinesByU as $utamaJson => $diagPharmacyLines) {
-                    foreach ($diagPharmacyLines as $diagId => $lines) {
-                        $unique = [];
-                        $seenFarmasi = [];
-                        foreach ($lines as $line) {
-                            $farmasiKey = (string) ($line['IDFARMASI'] ?? '');
-                            if (isset($seenFarmasi[$farmasiKey])) continue;
-                            $seenFarmasi[$farmasiKey] = true;
-                            $unique[] = $line;
-                        }
-                        $pharmacyLinesByU[$utamaJson][$diagId] = $unique;
-                    }
-                }
-                $allProcedureIds = array_values(array_unique($allProcedureIds));
-
-                $diagnosesByU = [];
-                foreach ([1, 2] as $utama) {
-                    $idsForU = array_unique(array_merge(
-                        array_keys($procedureLinesByU[$utama]),
-                        array_keys($pharmacyLinesByU[$utama])
-                    ));
-                    $dbDiagnoses = empty($idsForU) ? collect() : $dbCustom->table('medicalrecord.diagnosa AS dg')
-                        ->where('dg.NOPEN', $nopen)->where('dg.UTAMA', $utama)->where('dg.STATUS', '!=', 0)
-                        ->where('dg.INA_GROUPER', 0)->where('dg.INACBG', 1)->whereIn('dg.ID', $idsForU)
-                        ->select('dg.ID', 'dg.NOPEN', 'dg.UTAMA', 'dg.KODE', 'dg.DIAGNOSA')
-                        ->selectRaw('master.getDeskripsiICD(dg.KODE) AS DESKRIPSI_DIAGNOSA')->get()->keyBy('ID');
-
-                    $procIdList = [];
-                    foreach ($procedureLinesByU[$utama] as $diagId => $lines) {
-                        foreach ($lines as $line) if (!empty($line['IDPROSEDUR'])) $procIdList[] = $line['IDPROSEDUR'];
-                    }
-                    $procedureDetails = empty($procIdList) ? collect() : $dbCustom->table('medicalrecord.prosedur AS pr')
-                        ->whereIn('pr.ID', array_unique($procIdList))->where('pr.STATUS', '!=', 0)->where('pr.INA_GROUPER', 0)
-                        ->select('pr.ID', 'pr.KODE', 'pr.TINDAKAN')
-                        ->selectRaw('master.getDeskripsiICD(pr.KODE) AS DESKRIPSI_PROSEDUR')
-                        ->get()->keyBy('ID');
-                    $actionIds = [];
-                    foreach ($procedureLinesByU[$utama] as $lines) {
-                        foreach ($lines as $line) if (!empty($line['TINDAKANMEDIS'])) $actionIds[] = $line['TINDAKANMEDIS'];
-                    }
-                    $actions = empty($actionIds) ? collect() : $dbCustom->table('layanan.tindakan_medis AS tm')
-                        ->leftJoin('master.tindakan AS t', 'tm.TINDAKAN', '=', 't.ID')
-                        ->whereIn('tm.ID', array_unique($actionIds))->where('tm.STATUS', '!=', 0)
-                        ->get(['tm.ID', 't.NAMA'])->keyBy('ID');
-                    $pharmacyIds = [];
-                    foreach ($pharmacyLinesByU[$utama] as $lines) {
-                        foreach ($lines as $line) if (!empty($line['IDFARMASI'])) $pharmacyIds[] = $line['IDFARMASI'];
-                    }
-                    $pharmacyDetails = empty($pharmacyIds) ? collect() : $dbCustom->table('layanan.farmasi AS f')
-                        ->leftJoin('inventory.barang AS ib', 'f.FARMASI', '=', 'ib.ID')
-                        ->whereIn('f.ID', array_unique($pharmacyIds))->where('f.STATUS', '!=', 0)
-                        ->get(['f.ID', 'ib.NAMA AS NAMABARANG'])->keyBy('ID');
-
-                    $rowsForU = [];
-                    $diagnosisIdsForU = array_unique(array_merge(
-                        array_keys($procedureLinesByU[$utama]), array_keys($pharmacyLinesByU[$utama])
-                    ));
-                    sort($diagnosisIdsForU, SORT_NUMERIC);
-                    foreach ($diagnosisIdsForU as $diagId) {
-                        $diag = $dbDiagnoses->get($diagId);
-                        if (!$diag) continue;
-                        $procLines = $procedureLinesByU[$utama][$diagId] ?? [];
-                        $farmLines = $pharmacyLinesByU[$utama][$diagId] ?? [];
-                        $lineCount = max(1, count($procLines), count($farmLines));
-                        for ($lineIndex = 0; $lineIndex < $lineCount; $lineIndex++) {
-                            $procLine = $procLines[$lineIndex] ?? [];
-                            $farmLine = $farmLines[$lineIndex] ?? [];
-                            $procDetail = !empty($procLine['IDPROSEDUR']) ? $procedureDetails->get($procLine['IDPROSEDUR']) : null;
-                            $actionDetail = !empty($procLine['TINDAKANMEDIS']) ? $actions->get($procLine['TINDAKANMEDIS']) : null;
-                            $farmDetail = !empty($farmLine['IDFARMASI']) ? $pharmacyDetails->get($farmLine['IDFARMASI']) : null;
-                            $rowsForU[] = (object) [
-                                'NOPEN' => $nopen,
-                                'BARIS' => $lineIndex + 1,
-                                'TINDAKANMEDIS' => $procLine['TINDAKANMEDIS'] ?? null,
-                                'IDPROSEDUR' => $procLine['IDPROSEDUR'] ?? null,
-                                'IDFARMASI' => $farmLine['IDFARMASI'] ?? null,
-                                'KODE_DIAGNOSA' => $lineIndex === 0 ? ($diag->KODE ?? '') : '',
-                                'DESKRIPSI_DIAGNOSA' => $lineIndex === 0 ? ($diag->DESKRIPSI_DIAGNOSA ?? '') : '',
-                                'IDDIAGNOSA' => $diagId,
-                                'DIAGNOSA' => $diag->DIAGNOSA ?? null,
-                                'NAMATINDAKAN' => $actionDetail->NAMA ?? null,
-                                'KODE_PROSEDUR' => $procDetail->KODE ?? null,
-                                'DESKRIPSI_PROSEDUR' => $procDetail->DESKRIPSI_PROSEDUR ?? ($procDetail->TINDAKAN ?? null),
-                                'NAMABARANG' => $farmDetail->NAMABARANG ?? null,
-                            ];
-                        }
-                    }
-
-                    // Diagnosis INACBG yang tidak terdaftar dalam JSON tetap ditampilkan seperti UNION ALL lama.
-                    $fallbackQuery = $dbCustom->table('medicalrecord.diagnosa AS ds')
-                        ->where('ds.NOPEN', $nopen)->where('ds.UTAMA', $utama)->where('ds.STATUS', '!=', 0)
-                        ->where('ds.INA_GROUPER', 0)->where('ds.INACBG', 1);
-                    if (!empty($jsonAllDiagnosisIdsByU[$utama])) {
-                        $fallbackQuery->whereNotIn('ds.ID', array_keys($jsonAllDiagnosisIdsByU[$utama]));
-                    }
-                    $fallbacks = $fallbackQuery->select('ds.ID', 'ds.NOPEN', 'ds.KODE', 'ds.DIAGNOSA')
-                        ->selectRaw('master.getDeskripsiICD(ds.KODE) AS DESKRIPSI_DIAGNOSA')->get();
-                    foreach ($fallbacks as $fallback) {
-                        if ($fallback->KODE === null || $fallback->KODE === '') continue;
-                        $rowsForU[] = (object) [
-                            'NOPEN' => $fallback->NOPEN, 'BARIS' => 1, 'TINDAKANMEDIS' => null,
-                            'IDPROSEDUR' => null, 'IDFARMASI' => null, 'KODE_DIAGNOSA' => $fallback->KODE,
-                            'DESKRIPSI_DIAGNOSA' => $fallback->DESKRIPSI_DIAGNOSA, 'IDDIAGNOSA' => $fallback->ID,
-                            'DIAGNOSA' => $fallback->DIAGNOSA, 'NAMATINDAKAN' => null, 'KODE_PROSEDUR' => null,
-                            'DESKRIPSI_PROSEDUR' => null, 'NAMABARANG' => null,
-                        ];
-                    }
-                    $diagnosesByU[$utama] = array_values(array_filter($rowsForU, fn ($x) =>
-                        (($x->KODE_DIAGNOSA ?? '') !== '') || $x->NAMATINDAKAN !== null || $x->NAMABARANG !== null
-                    ));
-                }
-                $diagnosaUtamaRows = $diagnosesByU[1] ?? [];
-                $diagnosaSekunderRows = $diagnosesByU[2] ?? [];
-
-                /* =============================================================
-                 * C. PROSEDUR LAIN
-                 * =========================================================== */
-                $prosedurQuery = $dbCustom->table('medicalrecord.prosedur AS pr')
-                    ->where('pr.STATUS', '!=', 0)->where('pr.INA_GROUPER', 0)
-                    ->where('pr.NOPEN', $nopen)->where('pr.INACBG', 1);
-                if (!empty($allProcedureIds)) $prosedurQuery->whereNotIn('pr.ID', $allProcedureIds);
-                $prosedurRows = $prosedurQuery
-                    ->select('pr.NOPEN', 'pr.KODE AS KODE_PROSEDUR', 'pr.TINDAKAN')
-                    ->selectRaw('master.getDeskripsiICD(pr.KODE) AS DESKRIPSI_ICD')
-                    ->get();
-                $prosedurRows->transform(function ($item) {
-                    $item->DESKRIPSI_PROSEDUR = $item->DESKRIPSI_ICD ?? $item->TINDAKAN;
-                    unset($item->DESKRIPSI_ICD);
-                    return $item;
-                });
-                $prosedurRows = $prosedurRows->all();
-            }
-
-            /* ---------------------------------------------------------------
-            * 5. FOLDER OUTPUT (POLA LAMA COMPILE RESUME RJ)
-            * ------------------------------------------------------------- */
-            $tanggalFolder = $resume->TGLPERIKSA
-                ? Carbon::parse($resume->TGLPERIKSA)
-                : Carbon::now();
-
-            $relativePath = 'files/resume/RJ/'
-                . $tanggalFolder->format('Y') . '/'
-                . $tanggalFolder->format('m') . '/'
-                . $tanggalFolder->format('d') . '/'
-                . $kunjungan;
-
-            $output = storage_path('app/public/' . $relativePath);
-            $outputDir = dirname($output);
-
-            if (!File::exists($outputDir)) {
-                File::makeDirectory($outputDir, 0755, true);
-            }
-
-            $finalPdf = $output . '.pdf';
-            if (File::exists($finalPdf)) {
-                File::delete($finalPdf);
-            }
-
-            $templateRadar = public_path('doc/klaim/resumemedis/rawatdarurat.docx');
-            $templateRj = public_path('doc/klaim/resumemedis/rawatjalan.docx');
-            $templatePath = $isRadar ? $templateRadar : $templateRj;
-
-            if (!File::exists($templatePath)) {
-                throw new \RuntimeException('Template DOCX Resume Medis tidak ditemukan: ' . $templatePath);
-            }
-
-            // Logo mengikuti lokasi gambar yang direferensikan oleh JRXML lama.
-            $logoPath = public_path(
-                ($isRadar ? 'doc/klaim/resumemedis' : 'doc/klaim/resumemedis') . '/logo-pku.png'
-            );
-
-            /* ---------------------------------------------------------------
-            * 6. HELPER GENERATE DOCX -> PDF
-            * ------------------------------------------------------------- */
-            $generateDocxPdf = function (
-                string $template,
-                string $basePath,
-                array $values,
-                array $repeatRows,
-                array $repeatKeys,
-                ?string $signaturePath
-            ) use ($clean, &$temporaryDocs, &$temporaryFiles, $outputDir, $logoPath) {
-                $templateProcessor = new TemplateProcessor($template);
-
-                // Log::debug('DEBUG PHPWORD XML ESCAPING', [
-                //     'method_exists' => method_exists(Settings::class, 'setOutputEscapingEnabled'),
-                //     'escaping_enabled' => Settings::isOutputEscapingEnabled(),
-                //     'phpword_version' => defined('PhpOffice\\PhpWord\\Settings::VERSION')
-                //         ? Settings::VERSION
-                //         : 'unknown',
-                // ]);
-
-                // SetValue harus menggunakan 2 parameter. PHPWord yang melakukan XML escaping.
-                foreach ($values as $key => $value) {
-                    $templateProcessor->setValue($key, $clean($value, ''));
-                }
-
-                if (is_file($logoPath)) {
-                    self::setImgWord($templateProcessor, 'LOGO_RS', $logoPath, 52);
-                } else {
-                    $templateProcessor->setValue('LOGO_RS', '');
-                }
-
-                // Gandakan baris diagnosis/prosedur/obat sesuai jumlah hasil query.
-                foreach ($repeatKeys as $marker => $keys) {
-                    $rows = $repeatRows[$marker] ?? [];
-                    if (empty($rows)) {
-                        $empty = [];
-                        foreach ($keys as $key) {
-                            $empty[$key] = '-';
-                        }
-                        $rows = [$empty];
-                    }
-
-                    $templateProcessor->cloneRow($marker, count($rows));
-
-                    foreach ($rows as $index => $rowValues) {
-                        $suffix = '#' . ($index + 1);
-                        foreach ($keys as $key) {
-                            $templateProcessor->setValue(
-                                $key . $suffix,
-                                $clean($rowValues[$key] ?? '-', '-')
-                            );
-                        }
-                    }
-                }
-
-                if ($signaturePath && is_file($signaturePath)) {
-                    self::setImgWord($templateProcessor, 'TTD_DOKTER', $signaturePath, 125);
-                } else {
-                    throw new \RuntimeException('File tanda tangan dokter tidak tersedia untuk template Resume Medis.');
-                }
-
-                $docxPath = $basePath . '.docx';
-                $pdfPath = $basePath . '.pdf';
-                $temporaryDocs[] = $docxPath;
-                $temporaryFiles[] = $pdfPath;
-
-                // Bersihkan hasil lama agar pemeriksaan PDF tidak membaca file stale.
-                foreach ([$docxPath, $pdfPath] as $oldFile) {
-                    if (File::exists($oldFile)) {
-                        File::delete($oldFile);
-                    }
-                }
-
-                $templateProcessor->saveAs($docxPath);
-                clearstatcache(true, $docxPath);
-
-                if (!File::exists($docxPath) || File::size($docxPath) === 0) {
-                    throw new \RuntimeException('Gagal membuat DOCX Resume Medis: ' . $docxPath);
-                }
-
-                // FIX ERROR "Array to string conversion"
-                // [$success, $convertLog, $exitCode] = $this->libreOffice->generatePdf(
-                //     $docxPath,
-                //     $outputDir
-                // );
-
-                // clearstatcache(true, $pdfPath);
-                // if (!$success || !File::exists($pdfPath) || File::size($pdfPath) === 0) {
-                //     throw new \RuntimeException(
-                //         'Gagal konversi DOCX ke PDF: ' . basename($docxPath)
-                //         . ' | exit=' . (string) $exitCode
-                //         . ' | log=' . (string) $convertLog
-                //     );
-                // }
-
-                [$success, $convertLog, $exitCode] = $this->libreOffice->generatePdf(
-                    $docxPath,
-                    $outputDir
-                );
-
-                // =============================================================
-                // DEBUG XML DOCX - TEMPORARY
-                // LETAK: Tepat setelah saveAs() dan validasi DOCX
-                // =============================================================
-                // $docxDebug = [
-                //     'zip_valid' => false,
-                //     'xml_errors' => [],
-                // ];
-
-                // $zip = new \ZipArchive();
-
-                // if ($zip->open($docxPath) === true) {
-
-                //     $docxDebug['zip_valid'] = true;
-
-                //     $documentXml = $zip->getFromName('word/document.xml');
-
-                //     if ($documentXml !== false) {
-
-                //         // Posisi error dari log sebelumnya
-                //         $errorColumn = 12090;
-                //         $position = $errorColumn - 1;
-                //         $start = max(0, $position - 150);
-
-                //         $context = substr($documentXml, $start, 300);
-
-                //         Log::debug('DEBUG XML ERROR CONTEXT', [
-                //             'column' => $errorColumn,
-                //             'xml_length' => strlen($documentXml),
-                //             'context' => $context,
-                //             'before' => substr($documentXml, $start, $position - $start),
-                //             'after' => substr($documentXml, $position, 150),
-                //             'hex' => bin2hex($context),
-                //         ]);
-
-                //         // Cari ampersand (&) XML yang tidak valid
-                //         preg_match_all(
-                //             '/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/',
-                //             $documentXml,
-                //             $matches,
-                //             PREG_OFFSET_CAPTURE
-                //         );
-
-                //         $invalidAmpersands = [];
-
-                //         foreach ($matches[0] as $match) {
-                //             $offset = $match[1];
-
-                //             $invalidAmpersands[] = [
-                //                 'offset' => $offset,
-                //                 'context' => substr(
-                //                     $documentXml,
-                //                     max(0, $offset - 100),
-                //                     200
-                //                 ),
-                //             ];
-                //         }
-
-                //         Log::debug('DEBUG INVALID XML AMPERSAND', [
-                //             'count' => count($invalidAmpersands),
-                //             'matches' => $invalidAmpersands,
-                //         ]);
-                //     }
-
-                //     $zip->close();
-                // }
-
-                // Log::debug('DEBUG RESUME DOCX', $docxDebug);
-                // =============================================================
-                // END DEBUG XML DOCX
-                // =============================================================
-
-                clearstatcache(true, $pdfPath);
-
-                if (!$success || !File::exists($pdfPath) || File::size($pdfPath) === 0) {
-                    $convertLogText = is_array($convertLog)
-                        ? implode("\n", $convertLog)
-                        : (string) $convertLog;
-
-                    throw new \RuntimeException(
-                        'Gagal konversi DOCX ke PDF: ' . basename($docxPath)
-                        . ' | exit=' . (string) $exitCode
-                        . ' | log=' . $convertLogText
-                    );
-                }
-
-                if (File::exists($docxPath)) {
-                    File::delete($docxPath);
-                }
-
-                return $pdfPath;
-            };
-
-            /* ---------------------------------------------------------------
-            * 7. FORMAT BARIS DIAGNOSA/PROSEDUR RADAR
-            * ------------------------------------------------------------- */
-            $formatCodeDescriptionRows = function (
-                array $rows,
-                string $sourceCodeKey,
-                string $outputCodeKey,
-                array $descriptionKeys,
-                $fallbackCode = null,
-                $fallbackDescription = null
-            ) use ($read, $clean) {
-                $result = [];
-                foreach ($rows as $row) {
-                    $code = $clean($read($row, $sourceCodeKey), '');
-                    $description = '';
-                    foreach ($descriptionKeys as $descriptionKey) {
-                        $candidate = $clean($read($row, $descriptionKey), '');
-                        if ($candidate !== '') {
-                            $description = $candidate;
-                            break;
-                        }
-                    }
-                    if ($code !== '' || $description !== '') {
-                        $result[] = [$outputCodeKey => $code ?: '-', 'DESC' => $description ?: '-'];
-                    }
-                }
-
-                if (empty($result) && ($fallbackCode !== null || $fallbackDescription !== null)) {
-                    $code = $clean($fallbackCode, '');
-                    $description = $clean($fallbackDescription, '');
-                    if ($code !== '' || $description !== '') {
-                        $result[] = [$outputCodeKey => $code ?: '-', 'DESC' => $description ?: '-'];
-                    }
-                }
-
-                return $result;
-            };
-
-            /* ---------------------------------------------------------------
-            * 8. GENERATE RESUME RADAR ATAU RESUME RJ
-            * ------------------------------------------------------------- */
-            if ($isRadar) {
-                $row = $resumeRadarRow;
-
-                $diagUtama = $formatCodeDescriptionRows(
-                    $diagnosaUtamaRows,
-                    'KODE_DIAGNOSA',
-                    'DIAG_UTAMA_KODE',
-                    ['DESKRIPSI_DIAGNOSA', 'DIAGNOSA'],
-                    $read($row, 'KODEDIAGNOSAUTAMA'),
-                    $read($row, 'DIAGNOSAUTAMA')
-                );
-                $diagSekunder = $formatCodeDescriptionRows(
-                    $diagnosaSekunderRows,
-                    'KODE_DIAGNOSA',
-                    'DIAG_SEK_KODE',
-                    ['DESKRIPSI_DIAGNOSA', 'DIAGNOSA'],
-                    $read($row, 'KODEDIAGNOSASEKUNDER'),
-                    $read($row, 'DIAGNOSASEKUNDER')
-                );
-                $prosedur = $formatCodeDescriptionRows(
-                    $prosedurRows,
-                    'KODE_PROSEDUR',
-                    'PROSEDUR_KODE',
-                    ['DESKRIPSI_PROSEDUR', 'NAMATINDAKAN'],
-                    null,
-                    null
-                );
-
-                $radarRepeatRows = [
-                    'DIAG_UTAMA_KODE' => array_map(fn ($item) => [
-                        'DIAG_UTAMA_KODE' => $item['DIAG_UTAMA_KODE'] ?? '-',
-                        'DIAG_UTAMA_DESC' => $item['DESC'] ?? '-',
-                    ], $diagUtama),
-                    'DIAG_SEK_KODE' => array_map(fn ($item) => [
-                        'DIAG_SEK_KODE' => $item['DIAG_SEK_KODE'] ?? '-',
-                        'DIAG_SEK_DESC' => $item['DESC'] ?? '-',
-                    ], $diagSekunder),
-                    'PROSEDUR_KODE' => array_map(fn ($item) => [
-                        'PROSEDUR_KODE' => $item['PROSEDUR_KODE'] ?? '-',
-                        'PROSEDUR_DESC' => $item['DESC'] ?? '-',
-                    ], $prosedur),
-                    'OBAT_NAMA' => array_map($formatMedicineRadar, $obatRows),
-                ];
-
-                $title = $read($row, 'RUANG_RAWAT_TERAKHIR') === null
-                    ? 'RESUME MEDIS RAWAT DARURAT'
-                    : 'RESUME MEDIS RAWAT INAP';
-
-                $values = [
-                    'TITLE' => $title,
-                    'NAMAINSTANSI' => $read($row, 'NAMAINSTANSI'),
-                    'ALAMATINST' => $read($row, 'ALAMATINST', $read($row, 'ALAMAT')),
-                    'NAMALENGKAP' => $read($row, 'NAMALENGKAP'),
-                    'NORM' => $read($row, 'NORM'),
-                    'TANGGAL_LAHIR' => $read($row, 'TANGGAL_LAHIR'),
-                    'JENISKELAMIN' => $read($row, 'JENISKELAMIN'),
-                    'TGL_DAFTAR' => $read($row, 'TGL_DAFTAR_AWAL') ?: $read($row, 'TGLREG'),
-                    'TGL_KELUAR' => $read($row, 'TGLKELUAR') ?: $read($row, 'TANGGALKELUAR'),
-                    'RUANG_RAWAT' => $read($row, 'RUANG_RAWAT_TERAKHIR') ?: '-',
-                    'CARA_BAYAR' => $read($row, 'CARA_BAYAR'),
-                    'INDIKASI_RANAP' => $read($row, 'INDIKASI_RANAP') ?: $read($row, 'INDIKASI_RAWAT_INAP') ?: '-',
-                    'ANAMNESIS' => $read($row, 'ANAMNESIS') ?: 'Tidak Ada',
-                    'RPS' => $read($row, 'RPS') ?: 'Tidak Ada',
-                    'RPP' => $read($row, 'RPP') ?: 'Tidak Ada',
-                    'ALERGI' => $read($row, 'ALERGI') ?: 'Tidak Ada',
-                    'FISIK' => $read($row, 'FISIK') ?: 'Tidak Ada',
-                    'BERKAS_LAB' => $read($row, 'BERKAS_LAB') ?: $read($row, 'LAB', 'Tidak Ada'),
-                    'BERKAS_RAD' => $read($row, 'BERKAS_RAD') ?: $read($row, 'RAD', 'Tidak Ada'),
-                    'PENUNJANG_LAIN' => $read($row, 'DESKRIPSI_HASIL_PENUNJANG_LAINYA') ?: 'Tidak Ada',
-                    'KETERANGAN_ICD10' => $read($row, 'DIAGNOSA_DOKTER_ICD10') ?: 'Tidak Ada',
-                    'KETERANGAN_ICD9' => $read($row, 'DIAGNOSA_DOKTER_ICD9') ?: 'Tidak Ada',
-                    'RENCANA_TERAPI' => $read($row, 'RENCANA_TERAPI') ?: $read($row, 'RENCANA_TERAPI', 'Tidak Ada'),
-                    'DESKRIPSI_KONSUL' => $read($row, 'DESKRIPSI_KONSUL') ?: $read($row, 'KONSULTASI', 'Tidak Ada'),
-                    'TEKANAN_DARAH' => $read($row, 'TEKANAN_DARAH'),
-                    'FREKUENSI_NADI' => $read($row, 'FREKUENSI_NADI'),
-                    'FREKUENSI_NAFAS' => $read($row, 'FREKUENSI_NAFAS'),
-                    'SUHU' => $read($row, 'SUHU'),
-                    'KESADARAN' => $read($row, 'TINGKAT_KESADARAN') ?: $read($row, 'KEADAANUMUM') ?: 'Tidak Ada',
-                    'NYERI' => $read($row, 'NYERI') ?: 'Tidak Ada',
-                    'CHK_SEMBUH' => $checked($row, 'SEMBUH'),
-                    'CHK_BELUM_SEMBUH' => $checked($row, 'BELUM_SEMBUH'),
-                    'CHK_MEMBAIK' => $checked($row, 'MEMBAIK'),
-                    'CHK_MENINGGAL_KURANG48' => $checked($row, 'MENINGGAL_KURANG48'),
-                    'CHK_MENINGGAL_LEBIH48' => $checked($row, 'MENINGGAL_LEBIH48'),
-                    'CHK_DIIJINKAN_PULANG' => $checked($row, 'DIIJINKAN_PULANG'),
-                    'CHK_PULANG_PAKSA' => $checked($row, 'PULANG_PAKSA'),
-                    'CHK_PINDAH_RS' => $checked($row, 'PINDAH_RS'),
-                    'CHK_DIRUJUK' => $checked($row, 'DIRUJUK'),
-                    'CHK_LAIN_LAIN' => $checked($row, 'LAIN_LAIN'),
-                    'CHK_POLIKLINIK_RS' => (string) $read($row, 'POLIKLINIK_RS', '0') === '1' ? '☑' : '☐',
-                    'TERAPI_PULANG' => (string) ($read($row, 'RESEPPULANG') ?? (count($obatRows) > 0 ? 1 : 0)) === '0'
-                        ? 'Terapi Pulang Tidak Ada'
-                        : 'Terapi Pulang',
-                    'TANGGAL_KONTROL' => $read($row, 'TANGGAL_KONTROL') ?: 'Tidak Ada',
-                    'RUANG_KONTROL' => $read($row, 'RUANG_KONTROL') ?: 'Tidak Ada',
-                    'NOMOR_KONTROL' => $read($row, 'NOMOR_KONTROL') ?: 'Tidak Ada',
-                    'NOMOR_REFERENSI' => $read($row, 'NOMOR_REFERENSI') ?: 'Tidak Ada',
-                    'EDUKASI' => $read($row, 'EDUKASI') ?: 'Tidak Ada',
-                    'TGLSURAT' => $read($row, 'TGLSURAT') ?: Carbon::now()->isoFormat('D MMMM YYYY'),
-                    'NAMA_KELUARGA_PASIEN' => $read($row, 'NAMA_KELUARGA_PASIEN') ?: '-',
-                    'DOKTER' => $read($row, 'DOKTER') ?: $resume->NAMADOKTER,
-                ];
-
-                $base = $output . '_main';
-                $generateDocxPdf(
-                    $templatePath,
-                    $base,
-                    $values,
-                    $radarRepeatRows,
-                    [
-                        'DIAG_UTAMA_KODE' => ['DIAG_UTAMA_KODE', 'DIAG_UTAMA_DESC'],
-                        'DIAG_SEK_KODE' => ['DIAG_SEK_KODE', 'DIAG_SEK_DESC'],
-                        'PROSEDUR_KODE' => ['PROSEDUR_KODE', 'PROSEDUR_DESC'],
-                        'OBAT_NAMA' => ['OBAT_NAMA', 'OBAT_JUMLAH', 'OBAT_DOSIS', 'OBAT_FREKUENSI', 'OBAT_CARA', 'OBAT_RACIKAN'],
-                    ],
-                    $signatureMain
-                );
-            } else {
-                // Rawat jalan tetap mencetak resume kunjungan utama dan halaman kunjungan konsul,
-                // seperti compileResumeRj() lama.
-                $visits = collect([[
-                    'KUNJUNGAN' => $resume->NOMOR,
-                    'DPJP' => $resume->DPJP,
-                    'NIPDOKTER' => $resume->NIPDOKTER,
-                    'NAMADOKTER' => $resume->NAMADOKTER,
-                    'IS_MAIN' => true,
-                ]]);
-
-                $konsulVisits = DB::table('pendaftaran.konsul AS kon')
-                    ->leftJoin('pendaftaran.kunjungan AS pk', 'pk.REF', '=', 'kon.NOMOR')
-                    ->leftJoin('master.dokter AS md', 'md.ID', '=', 'pk.DPJP')
-                    ->select(
-                        'pk.NOMOR AS KUNJUNGAN',
-                        'pk.DPJP AS DPJP',
-                        'pk.RUANGAN AS RUANGAN',
-                        DB::raw('master.getNamaLengkapPegawai(md.NIP) AS NAMADOKTER'),
-                        'md.NIP AS NIPDOKTER'
-                    )
-                    ->where('kon.KUNJUNGAN', $kunjungan)
-                    ->where('kon.STATUS', '!=', '0')
-                    ->get()
-                    ->map(fn ($item) => [
-                        'KUNJUNGAN' => $item->KUNJUNGAN,
-                        'DPJP' => $item->DPJP,
-                        'NIPDOKTER' => $item->NIPDOKTER,
-                        'NAMADOKTER' => $item->NAMADOKTER,
-                        'IS_MAIN' => false,
-                    ]);
-
-                $visits = $visits->concat($konsulVisits);
-                $rjRepeatRows = [
-                    'OBAT_NAMA' => array_map($formatMedicineRj, $obatRows),
-                ];
-
-                foreach ($visits as $index => $visit) {
-                    $visitNumber = (string) $visit['KUNJUNGAN'];
-                    $doctorId = $visit['DPJP'] ?? null;
-                    $doctorNip = $visit['NIPDOKTER'] ?? null;
-                    $doctorName = $visit['NAMADOKTER'] ?? $resume->NAMADOKTER;
-                    $isMainVisit = (bool) ($visit['IS_MAIN'] ?? false);
-
-                    $signaturePath = $isMainVisit
-                        ? $signatureMain
-                        : $getSignature($visitNumber, $doctorId, $doctorNip, $doctorName, true);
-
-                    if (!$signaturePath) {
-                        foreach (array_unique(array_merge($temporaryDocs, $temporaryFiles)) as $temporaryFile) {
-                            if (File::exists($temporaryFile)) {
-                                File::delete($temporaryFile);
-                            }
-                        }
-
-                        return response()->json([
-                            'success' => false,
-                            'message' => "Tanda tangan Dokter DPJP ({$doctorName}) pada Resume Konsul tidak ditemukan.",
-                        ], 404);
-                    }
-
-                    // Resume rawat jalan diambil melalui Laravel Query Builder.
-                    $row = $dbCustom->table('pendaftaran.pendaftaran AS pp')
-                        ->join('master.pasien AS p', 'pp.NORM', '=', 'p.NORM')
-                        ->join('pendaftaran.kunjungan AS pk', 'pp.NOMOR', '=', 'pk.NOPEN')
-                        ->join('master.ruangan AS r', 'pk.RUANGAN', '=', 'r.ID')
+                $obatRows = $getObatRows($isRadar);
+
+                $diagnosaUtamaRows = [];
+                $diagnosaSekunderRows = [];
+                $prosedurRows = [];
+                $resumeRadarRow = null;
+
+                // print_r($isRadar);
+                // die();
+
+                if ($isRadar) {
+                    /* =============================================================
+                     * A. DATA RESUME UTAMA RAWAT DARURAT
+                     *    Semua relasi tabel memakai Laravel Query Builder.
+                     *    Fungsi SIMRS existing dipanggil melalui selectRaw.
+                     * =========================================================== */
+                    $patient = $dbCustom->table('pendaftaran.pendaftaran AS pd')
+                        ->join('master.pasien AS p', 'p.NORM', '=', 'pd.NORM')
                         ->leftJoin('master.referensi AS rjk', function ($join) {
                             $join->on('p.JENIS_KELAMIN', '=', 'rjk.ID')->where('rjk.JENIS', 2);
                         })
-                        ->leftJoin('master.wilayah AS wl', 'p.TEMPAT_LAHIR', '=', 'wl.ID')
-                        ->where('pp.STATUS', '!=', 0)->where('pk.STATUS', '!=', 0)
-                        ->where('pk.NOPEN', $nopen)->where('pk.NOMOR', $visitNumber)
+                        ->where('pd.NOMOR', $nopen)
+                        ->where('pd.STATUS', '!=', 0)
+                        ->whereExists(function ($q) {
+                            $q->select('tp.NOPEN')->from('pendaftaran.tujuan_pasien AS tp')
+                                ->whereColumn('tp.NOPEN', 'pd.NOMOR');
+                        })
                         ->select(
-                            'pp.NOMOR AS NOPEN', 'pp.NORM', 'p.TANGGAL_LAHIR', 'p.TEMPAT_LAHIR',
-                            'p.JENIS_KELAMIN', 'rjk.DESKRIPSI AS JENISKELAMIN', 'wl.DESKRIPSI AS TEMPATLHR',
-                            'pk.NOMOR AS KUNJUNGAN', 'pk.MASUK', 'pk.REF', 'pk.DPJP', 'pk.RUANGAN',
-                            'r.DESKRIPSI AS UNIT'
+                            'pd.NOMOR AS NOPEN', 'pd.NORM AS NORM_CEK', 'pd.TANGGAL AS TANGGAL_REG',
+                            'p.NORM', 'p.TANGGAL_LAHIR', 'p.JENIS_KELAMIN', 'p.TEMPAT_LAHIR',
+                            'rjk.DESKRIPSI AS JENISKELAMIN'
                         )
-                        ->selectRaw('master.getNamaLengkap(pp.NORM) AS NAMAPASIEN')
                         ->first();
 
-                    if (!$row) {
-                        throw new \RuntimeException('Data CetakMR5Custom tidak ditemukan untuk kunjungan ' . $visitNumber);
+                    if (!$patient) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Data Resume Medis Radar dari query resume utama tidak ditemukan.',
+                        ], 404);
                     }
 
-                    $instRj = $dbCustom->table('aplikasi.instansi AS ai')
+                    $inst = $dbCustom->table('aplikasi.instansi AS ai')
                         ->join('master.ppk AS mp', 'ai.PPK', '=', 'mp.ID')
                         ->join('master.wilayah AS w', 'mp.WILAYAH', '=', 'w.ID')
-                        ->select('ai.PPK', 'mp.NAMA', 'mp.ALAMAT', 'w.DESKRIPSI AS KOTA')->first();
-                    $row->NAMAINSTANSI = isset($instRj->NAMA) ? mb_strtoupper($instRj->NAMA) : null;
-                    $row->ALAMAT = $instRj->ALAMAT ?? null;
-                    $row->TGLMASUK = $formatTanggal($row->MASUK);
-                    $row->TGLPERIKSA = $formatTanggal($row->MASUK, 'd-m-Y');
-                    $row->JAMPERIKSA = $formatTanggal($row->MASUK, 'H:i:s');
-                    $row->TANGGAL_LAHIR = $formatTanggal($row->TANGGAL_LAHIR, 'd-m-Y') . ' (' . ($row->JENISKELAMIN ?? '') . ')';
-                    $normAngkaRj = str_pad((string) $row->NORM, 8, '0', STR_PAD_LEFT);
-                    $row->NORM = substr($normAngkaRj, 0, 2) . '-' . substr($normAngkaRj, 2, 2) . '-' . substr($normAngkaRj, 4, 2) . '-' . substr($normAngkaRj, 6);
-                    $row->HARI_INI = Carbon::now()->format('Y-m-d H:i:s');
+                        ->select(
+                            'ai.PPK', 'mp.NAMA', 'w.DESKRIPSI AS KOTA', 'mp.ALAMAT',
+                            'mp.TELEPON', 'mp.FAX', 'ai.EMAIL', 'ai.WEBSITE'
+                        )
+                        ->first();
 
-                    $tv = $dbCustom->table('medicalrecord.tanda_vital')->where('KUNJUNGAN', $visitNumber)
-                        ->where('STATUS', '!=', 0)->orderByDesc('TANGGAL')->first();
-                    $row->KEADAAN_UMUM = $tv->KEADAAN_UMUM ?? null;
-                    $row->FREKUENSI_NAFAS = $tv->FREKUENSI_NAFAS ?? null;
-                    $row->FREKUENSI_NADI = $tv->FREKUENSI_NADI ?? null;
-                    $row->SATURASIO2 = $tv->SATURASI_O2 ?? null;
-                    $row->ABN = $tv->ALAT_BANTU_NAFAS ?? null;
-                    $row->SUHU = $tv->SUHU ?? null;
-                    $row->DARAH = ($tv && $tv->SISTOLIK !== null && $tv->DISTOLIK !== null)
-                        ? $tv->SISTOLIK . '/' . $tv->DISTOLIK : null;
+                    $pl = $dbCustom->table('layanan.pasien_pulang')
+                        ->where('NOPEN', $nopen)->where('STATUS', 1)->first();
+                    $pk = $pl? $dbCustom->table('pendaftaran.kunjungan')
+                        ->where('NOMOR', $pl->KUNJUNGAN)->where('STATUS', '!=', 0)->first() : null;
+                    $pj = $dbCustom->table('pendaftaran.penjamin')->where('NOPEN', $nopen)->first();
+                    $caraBayar = $pj ? $dbCustom->table('master.referensi')
+                        ->where('ID', $pj->JENIS)->where('JENIS', 10)->value('DESKRIPSI') : null;
+                    $tagihanPendaftaran = $dbCustom->table('pembayaran.tagihan_pendaftaran AS tpdf')
+                        ->where('tpdf.PENDAFTARAN', $nopen)->where('tpdf.UTAMA', 1)
+                        ->where('tpdf.STATUS', '!=', 0)->first();
+                    $tagihan = $tagihanPendaftaran ? $dbCustom->table('pembayaran.tagihan')
+                        ->where('ID', $tagihanPendaftaran->TAGIHAN)->where('STATUS', '!=', 0)->first() : null;
+                    $rm = $dbCustom->table('medicalrecord.resume')->where('NOPEN', $nopen)
+                        ->where('STATUS', '!=', 0)->first();
+                    $keluarga = $dbCustom->table('master.keluarga_pasien')->where('NORM', $patient->NORM)->first();
+                    $penanggungJawab = $dbCustom->table('pendaftaran.penanggung_jawab_pasien')
+                        ->where('NOPEN', $nopen)->first();
+                    $pengantar = $dbCustom->table('pendaftaran.pengantar_pasien')
+                        ->where('NOPEN', $nopen)->first();
+                    $tujuan = $dbCustom->table('pendaftaran.tujuan_pasien')->where('NOPEN', $nopen)->first();
 
-                    $keluhan = $dbCustom->table('medicalrecord.keluhan_utama')
-                        ->where('KUNJUNGAN', $visitNumber)->where('STATUS', '!=', 0)->value('DESKRIPSI');
-                    if ($keluhan === null) {
-                        $keluhan = $dbCustom->table('medicalrecord.keluhan_utama AS ku')
-                            ->join('pendaftaran.kunjungan AS pku', 'pku.NOMOR', '=', 'ku.KUNJUNGAN')
-                            ->where('pku.NOPEN', $nopen)->whereNull('pku.REF')->value('ku.DESKRIPSI');
+                    $ruangan = $pk ? $dbCustom->table('master.ruangan')->where('ID', $pk->RUANGAN)->where('JENIS', 5)->first() : null;
+                    $ruangKamarTidur = ($pk && $pk->RUANG_KAMAR_TIDUR)
+                        ? $dbCustom->table('master.ruang_kamar_tidur')->where('ID', $pk->RUANG_KAMAR_TIDUR)->first() : null;
+                    $ruangKamar = $ruangKamarTidur
+                        ? $dbCustom->table('master.ruang_kamar')->where('ID', $ruangKamarTidur->RUANG_KAMAR)->value('KAMAR') : null;
+                    $dokterPulang = ($pl && $pl->DOKTER)
+                        ? $dbCustom->table('master.dokter')->where('ID', $pl->DOKTER)->first() : null;
+                    $pegawaiDokterPulang = $dokterPulang
+                        ? $dbCustom->table('master.pegawai')->where('NIP', $dokterPulang->NIP)->first() : null;
+                    $keadaanKeluar = ($pl && $pl->KEADAAN)
+                        ? $dbCustom->table('master.referensi')->where('ID', $pl->KEADAAN)->where('JENIS', 46)->first() : null;
+                    $caraKeluar = ($pl && $pl->CARA)
+                        ? $dbCustom->table('master.referensi')->where('ID', $pl->CARA)->where('JENIS', 45)->first() : null;
+
+                    $anamnesis = $pk ? $dbCustom->table('medicalrecord.anamnesis')
+                        ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
+                    if (!$anamnesis || $anamnesis->DESKRIPSI === null) {
+                        $anamnesisFallback = $dbCustom->table('medicalrecord.anamnesis AS a')
+                            ->join('pendaftaran.kunjungan AS kg', 'a.KUNJUNGAN', '=', 'kg.NOMOR')
+                            ->join('master.ruangan AS rg', 'kg.RUANGAN', '=', 'rg.ID')
+                            ->where('a.PENDAFTARAN', $nopen)->where('kg.STATUS', '!=', 0)
+                            ->where('rg.JENIS_KUNJUNGAN', 3)->orderByDesc('a.TANGGAL')->value('a.DESKRIPSI');
+                        $anamnesisText = $anamnesisFallback;
+                    } else {
+                        $anamnesisText = $anamnesis->DESKRIPSI;
                     }
-                    $row->KELUHAN = ($keluhan === null || $keluhan === '-') ? 'Tidak Ada' : $keluhan;
 
-                    $rpp = $dbCustom->table('medicalrecord.rpp')->where('KUNJUNGAN', $visitNumber)->where('STATUS', '!=', 0)->value('DESKRIPSI');
-                    if ($rpp === null) $rpp = $dbCustom->table('medicalrecord.rpp')->where('KUNJUNGAN', $visitNumber)->value('DESKRIPSI');
-                    $row->RIWAYATPENYAKIT = ($rpp === '-' || $rpp === null) ? 'Tidak Ada' : $rpp;
-                    $rps = $dbCustom->table('medicalrecord.rps')->where('KUNJUNGAN', $visitNumber)->where('STATUS', '!=', 0)->value('DESKRIPSI');
-                    if ($rps === null) $rps = $dbCustom->table('medicalrecord.rps')->where('KUNJUNGAN', $visitNumber)->value('DESKRIPSI');
-                    $row->RPS = ($rps === '-' || $rps === null) ? 'Tidak Ada' : $rps;
-                    $row->FISIK = $dbCustom->table('medicalrecord.pemeriksaan_fisik')->where('PENDAFTARAN', $nopen)
-                        ->orderByDesc('TANGGAL')->value('DESKRIPSI');
-
-                    $diagnosisVisit = $dbCustom->table('medicalrecord.diagnosis')->where('KUNJUNGAN', $visitNumber)
-                        ->where('STATUS', '!=', 0)->value('DIAGNOSIS');
-                    $row->DIAGNOSIS = $callDbValue('master.getDiagnosaPasien(?)', [$nopen]) ?: $diagnosisVisit;
-                    $jenisKunjungan = $dbCustom->table('master.ruangan')->where('ID', $row->RUANGAN)->value('JENIS_KUNJUNGAN');
-                    $row->KODEMR1 = $jenisKunjungan !== null
-                        ? $dbCustom->table('master.jenis_berkas_rm')->where('JENIS', $jenisKunjungan)->where('ID', 2)->value('KODE')
-                        : null;
-
-                    $keluhanAnamnesis = $dbCustom->table('medicalrecord.anamnesis')->where('KUNJUNGAN', $visitNumber)
-                        ->where('STATUS', '!=', 0)->value('DESKRIPSI') ?: '-';
-                    $cppt = $dbCustom->table('medicalrecord.cppt')->where('KUNJUNGAN', $visitNumber)
-                        ->where('STATUS', 1)->orderByDesc('TANGGAL')->first();
-                    $subjektif = 'Anamnesis / Riwayat Penyakit Sekarang : ' . $keluhanAnamnesis
-                        . '<br>Keluhan Utama : ' . (($row->KELUHAN === 'Tidak Ada') ? '-' : $row->KELUHAN);
-                    if (!empty($cppt->SUBYEKTIF)) $subjektif .= '<br><br>' . $cppt->SUBYEKTIF;
-                    $textFields = $dbCustom->query()->selectRaw(
-                        'master.getReplaceFont(?) AS SUBYEKTIF,
-                         master.getReplaceFont(?) AS OBYEKTIF,
-                         master.getReplaceFont(?) AS ASSESMENT,
-                         master.getReplaceFont(?) AS PLANNING,
-                         master.getReplaceFont(?) AS INSTRUKSI',
-                        [
-                            $subjektif,
-                            (string) ($cppt->OBYEKTIF ?? '-'),
-                            (string) ($cppt->ASSESMENT ?? '-'),
-                            (string) ($cppt->PLANNING ?? '-'),
-                            (string) ($cppt->INSTRUKSI ?? '-'),
-                        ]
-                    )->first();
-                    $row->SUBYEKTIF = $textFields->SUBYEKTIF ?? $subjektif;
-                    $row->OBYEKTIF = $textFields->OBYEKTIF ?? ($cppt->OBYEKTIF ?? '-');
-                    $row->ASSESMENT = $textFields->ASSESMENT ?? ($cppt->ASSESMENT ?? '-');
-                    $row->PLANNING = $textFields->PLANNING ?? ($cppt->PLANNING ?? '-');
-                    $row->INSTRUKSI = $textFields->INSTRUKSI ?? ($cppt->INSTRUKSI ?? '-');
-
-                    $hasKonsulVisit = $dbCustom->table('pendaftaran.konsul')->where('KUNJUNGAN', $visitNumber)->exists();
-                    $tindakanFunctions = $dbCustom->query()->selectRaw(
-                        'master.getTindakanKunjungan(?) AS TINDAKAN_KUNJUNGAN,
-                         master.getTindakanKonsulCustom(?) AS TINDAKAN_KONSUL',
-                        [$visitNumber, $nopen]
-                    )->first();
-                    $tindakan = (string) ($tindakanFunctions->TINDAKAN_KUNJUNGAN ?? '');
-                    if ($hasKonsulVisit) $tindakan .= (string) ($tindakanFunctions->TINDAKAN_KONSUL ?? '');
-                    $row->TINDAKAN = str_replace(['; -', '- '], [',', ''], $tindakan);
-
-                    $hasJawabanKonsul = $dbCustom->table('pendaftaran.jawaban_konsul AS jk')
-                        ->join('pendaftaran.kunjungan AS kunj', 'kunj.REF', '=', 'jk.KONSUL_NOMOR')
-                        ->where('kunj.NOPEN', $nopen)->exists();
-                    $row->KONSUL = $hasJawabanKonsul
-                        ? $callDbValue('master.getJawabanKonsulCustom(?)', [$nopen])
-                        : $callDbValue('master.getRuangKonsulCustom(?)', [$nopen]);
-
-                    $dpjpNip = $visit['NIPDOKTER'] ?? null;
-                    if (!$dpjpNip && !empty($row->DPJP)) {
-                        $dpjpNip = $dbCustom->table('master.dokter')->where('ID', $row->DPJP)->value('NIP');
+                    $rpp = $pk ? $dbCustom->table('medicalrecord.rpp')->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
+                    if (!$rpp || $rpp->DESKRIPSI === null) {
+                        $rppText = $dbCustom->table('medicalrecord.rpp AS rp')
+                            ->join('pendaftaran.kunjungan AS pkrp', 'pkrp.NOMOR', '=', 'rp.KUNJUNGAN')
+                            ->where('pkrp.NOPEN', $nopen)->orderBy('rp.TANGGAL')->value('rp.DESKRIPSI');
+                    } else {
+                        $rppText = $rpp->DESKRIPSI;
                     }
-                    $tujuanJalan = $dbCustom->table('pendaftaran.tujuan_pasien')->where('NOPEN', $nopen)->first();
-                    $dokterRegNip = $tujuanJalan && $tujuanJalan->DOKTER
-                        ? $dbCustom->table('master.dokter')->where('ID', $tujuanJalan->DOKTER)->value('NIP') : null;
-                    $row->NIP = $dpjpNip ?: $dokterRegNip;
-                    $namaDokterDpjp = $dpjpNip ? $callDbValue('master.getNamaLengkapPegawai(?)', [$dpjpNip]) : null;
-                    $namaDokterReg = $dokterRegNip ? $callDbValue('master.getNamaLengkapPegawai(?)', [$dokterRegNip]) : null;
-                    $row->DOKTER = $namaDokterDpjp ?: ($namaDokterReg ?: $doctorName);
-                    $row->RNCTERAPI = $dbCustom->table('medicalrecord.rencana_terapi')->where('KUNJUNGAN', $visitNumber)
-                        ->where('STATUS', '!=', 0)->value('DESKRIPSI');
-                    $row->JADWAL = null;
-                    $row->RIWAYATOBAT = null;
-                    $row->ORDEROBAT = null;
-                    $row->OBATRJ = null;
+                    $rps = $pk ? $dbCustom->table('medicalrecord.rps')->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
+                    if (!$rps || $rps->DESKRIPSI === null) {
+                        $rpsText = $dbCustom->table('medicalrecord.rps AS rp')
+                            ->join('pendaftaran.kunjungan AS pkrp', 'pkrp.NOMOR', '=', 'rp.KUNJUNGAN')
+                            ->where('pkrp.NOPEN', $nopen)->orderBy('rp.TANGGAL')->value('rp.DESKRIPSI');
+                    } else {
+                        $rpsText = $rps->DESKRIPSI;
+                    }
+                    $keluhan = $pk ? $dbCustom->table('medicalrecord.keluhan_utama')
+                        ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
+                    $keluhanText = $keluhan->DESKRIPSI ?? $dbCustom->table('medicalrecord.keluhan_utama AS ku')
+                        ->join('pendaftaran.kunjungan AS pku', 'pku.NOMOR', '=', 'ku.KUNJUNGAN')
+                        ->where('pku.NOPEN', $nopen)->whereNull('pku.REF')->orderByDesc('ku.TANGGAL')->value('ku.DESKRIPSI');
+                    if ($keluhanText === '-') $keluhanText = 'Tidak Ada';
 
-                    $values = [
-                        'NAMAINSTANSI' => $read($row, 'NAMAINSTANSI'),
-                        'ALAMAT' => $read($row, 'ALAMAT'),
-                        'TGLMASUK' => $read($row, 'TGLMASUK'),
-                        'NAMAPASIEN' => $read($row, 'NAMAPASIEN'),
-                        'NORM' => $read($row, 'NORM'),
-                        'TANGGAL_LAHIR' => $read($row, 'TANGGAL_LAHIR'),
-                        'UNIT' => $read($row, 'UNIT'),
-                        'KELUHAN' => $read($row, 'KELUHAN') ?: 'Tidak Ada',
-                        'DARAH' => $read($row, 'DARAH'),
-                        'FREKUENSI_NADI' => $read($row, 'FREKUENSI_NADI'),
-                        'SUHU' => $read($row, 'SUHU'),
-                        'FREKUENSI_NAFAS' => $read($row, 'FREKUENSI_NAFAS'),
-                        'SATURASIO2' => $read($row, 'SATURASIO2'),
-                        'ABN' => (string) $read($row, 'ABN', '') === '2' ? 'Ya' : 'Tidak',
-                        'KEADAAN_UMUM' => $read($row, 'KEADAAN_UMUM') ?: '-',
-                        'TGLPERIKSA' => $read($row, 'TGLPERIKSA'),
-                        'JAMPERIKSA' => $read($row, 'JAMPERIKSA'),
-                        'ASSESMENT' => $read($row, 'ASSESMENT') ?: '-',
-                        'SUBYEKTIF' => $read($row, 'SUBYEKTIF') ?: '-',
-                        'OBYEKTIF' => $read($row, 'OBYEKTIF') ?: '-',
-                        'PLANNING' => $read($row, 'PLANNING') ?: '-',
-                        'INSTRUKSI' => $read($row, 'INSTRUKSI') ?: '-',
-                        'TINDAKAN' => $read($row, 'TINDAKAN') ?: '-',
-                        'KONSUL' => $read($row, 'KONSUL') ?: '-',
-                        'DOKTER' => $read($row, 'DOKTER') ?: $doctorName,
+                    $nyeri = $dbCustom->table('medicalrecord.penilaian_nyeri AS pn')
+                        ->join('pendaftaran.kunjungan AS pkrp', 'pkrp.NOMOR', '=', 'pn.KUNJUNGAN')
+                        ->leftJoin('master.referensi AS mny', function ($join) {
+                            $join->on('pn.METODE', '=', 'mny.ID')->where('mny.JENIS', 71);
+                        })
+                        ->where('pkrp.NOPEN', $nopen)->select('pn.NYERI', 'mny.DESKRIPSI AS METODE')->first();
+                    $nyeriText = in_array((int) ($caraKeluar->ID ?? 0), [6, 7], true)
+                        ? 'Tidak ada'
+                        : ($nyeri ? (round((float) $nyeri->NYERI) . ' Metode : ' . ($nyeri->METODE ?? '')) : null);
+
+                    $tvDirect = $pk ? $dbCustom->table('medicalrecord.tanda_vital')->where('KUNJUNGAN', $pk->NOMOR)
+                        ->where('STATUS', '!=', 0)->first() : null;
+                    $tingkatKesadaran = ($tvDirect && $tvDirect->TINGKAT_KESADARAN)
+                        ? $dbCustom->table('master.referensi')->where('ID', $tvDirect->TINGKAT_KESADARAN)->where('JENIS', 179)->value('DESKRIPSI') : null;
+                    $tvTerbaru = $dbCustom->table('medicalrecord.tanda_vital AS tv')
+                        ->join('pendaftaran.kunjungan AS pkt', 'tv.KUNJUNGAN', '=', 'pkt.NOMOR')
+                        ->join('layanan.pasien_pulang AS plt', 'pkt.NOMOR', '=', 'plt.KUNJUNGAN')
+                        ->where('plt.NOPEN', $nopen)->where('plt.STATUS', 1)->where('pkt.STATUS', '!=', 0)
+                        ->where('tv.STATUS', '!=', 0)->orderByDesc('tv.WAKTU_PEMERIKSAAN')->first();
+
+                    $rencanaTerapi = $pk ? $dbCustom->table('medicalrecord.rencana_terapi')
+                        ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->value('DESKRIPSI') : null;
+                    $edukasi = $pk ? $dbCustom->table('medicalrecord.edukasi_emergency')
+                        ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
+                    if (!$edukasi) {
+                        $edukasi = $dbCustom->table('medicalrecord.edukasi_emergency AS e')
+                            ->join('pendaftaran.kunjungan AS ev', 'e.KUNJUNGAN', '=', 'ev.NOMOR')
+                            ->where('ev.NOPEN', $nopen)->where('e.STATUS', '!=', 0)->orderByDesc('e.TANGGAL')->first();
+                    }
+                    $jadwalKontrol = $pk ? $dbCustom->table('medicalrecord.jadwal_kontrol')
+                        ->where('KUNJUNGAN', $pk->NOMOR)->where('STATUS', '!=', 0)->first() : null;
+                    $ruangKontrol = $jadwalKontrol
+                        ? $dbCustom->table('master.ruangan')->where('ID', $jadwalKontrol->RUANGAN)->where('STATUS', '!=', 0)->value('DESKRIPSI') : null;
+
+                    $jsonResume = $rm ?: (object) [];
+                    $jsonHasilLab = $decodeJson($jsonResume->HASIL_LAB ?? null);
+                    $hasilLabIds = collect($jsonHasilLab)->pluck('ID')->filter()->unique()->values()->all();
+                    $hasilLabText = $jsonResume->DESKRIPSI_HASIL_LAB ?? null;
+                    if ($hasilLabText === '') {
+                        $hasilLabRows = empty($hasilLabIds) ? collect() : $dbCustom->table('layanan.hasil_lab AS hlab')
+                            ->leftJoin('master.parameter_tindakan_lab AS ptl', function ($join) {
+                                $join->on('hlab.PARAMETER_TINDAKAN', '=', 'ptl.ID')->where('ptl.STATUS', '!=', 0);
+                            })
+                            ->leftJoin('master.referensi AS sl', function ($join) {
+                                $join->on('ptl.SATUAN', '=', 'sl.ID')->where('sl.JENIS', 35);
+                            })
+                            ->whereIn('hlab.ID', $hasilLabIds)->where('hlab.STATUS', '!=', 0)
+                            ->orderBy('hlab.TANGGAL')->get(['hlab.TANGGAL', 'ptl.PARAMETER', 'hlab.HASIL', 'sl.DESKRIPSI AS SATUAN']);
+                        $hasilLabGroups = [];
+                        foreach ($hasilLabRows as $lab) {
+                            $tgl = $lab->TANGGAL ? Carbon::parse($lab->TANGGAL)->format('d-m-Y') : '';
+                            $hasilLabGroups[$tgl][] = ($lab->PARAMETER ?? '') . '=' . ($lab->HASIL ?? '') . ' ' . ($lab->SATUAN ?? '');
+                        }
+                        $hasilLabLines = [];
+                        foreach ($hasilLabGroups as $tgl => $items) {
+                            $hasilLabLines[] = 'Tgl Hasil ' . $tgl . ', ' . implode(',', $items);
+                        }
+                        $hasilLabText = implode("\r", $hasilLabLines);
+                    }
+
+                    $jsonHasilRad = $decodeJson($jsonResume->HASIL_RAD ?? null);
+                    $hasilRadIds = collect($jsonHasilRad)->pluck('ID')->filter()->unique()->values()->all();
+                    $hasilRadText = $jsonResume->DESKRIPSI_HASIL_RAD ?? null;
+                    if ($hasilRadText === '') {
+                        $hasilRadRows = empty($hasilRadIds) ? collect() : $dbCustom->table('layanan.hasil_rad AS hr')
+                            ->join('layanan.tindakan_medis AS tm', function ($join) {
+                                $join->on('hr.TINDAKAN_MEDIS', '=', 'tm.ID')->where('tm.STATUS', '!=', 0);
+                            })
+                            ->join('master.tindakan AS t', 'tm.TINDAKAN', '=', 't.ID')
+                            ->whereIn('hr.ID', $hasilRadIds)->where('hr.STATUS', '!=', 0)
+                            ->get(['t.NAMA', 'hr.KESAN']);
+                        $hasilRadText = $hasilRadRows->map(fn ($x) => $x->NAMA . ' = ' . $x->KESAN)->implode(',');
+                    }
+
+                    $tanggalDaftarAwal = null;
+                    if ($tagihanPendaftaran) {
+                        $tanggalDaftarAwal = $dbCustom->table('pendaftaran.pendaftaran AS p1')
+                            ->join('pembayaran.tagihan_pendaftaran AS tp1', 'p1.NOMOR', '=', 'tp1.PENDAFTARAN')
+                            ->where('tp1.TAGIHAN', $tagihanPendaftaran->TAGIHAN)->where('tp1.STATUS', '!=', 0)
+                            ->orderBy('p1.TANGGAL')->value('p1.TANGGAL');
+                    }
+
+                    $inapSebelumnya = $dbCustom->table('pendaftaran.kunjungan AS k')
+                        ->join('pendaftaran.pendaftaran AS d', 'k.NOPEN', '=', 'd.NOMOR')
+                        ->join('master.ruangan AS ri', 'k.RUANGAN', '=', 'ri.ID')
+                        ->leftJoin('medicalrecord.perencanaan_rawat_inap AS pri', function ($join) {
+                            $join->on('pri.KUNJUNGAN', '=', 'k.NOMOR')->where('pri.STATUS', '!=', 0);
+                        })
+                        ->where('k.STATUS', '!=', 0)->whereNotIn('ri.JENIS_KUNJUNGAN', [0, 3, 4, 5, 6, 11, 13, 14])
+                        ->where('d.STATUS', '!=', 0)->where('d.NORM', $patient->NORM)
+                        ->where('d.TANGGAL', '<', $patient->TANGGAL_REG)
+                        ->orderByDesc('d.TANGGAL')->select('pri.INDIKASI', 'pri.DESKRIPSI')->first();
+                    $indikasiRanap = $inapSebelumnya
+                        ? (($inapSebelumnya->INDIKASI ?? '') . "\r" . ($inapSebelumnya->DESKRIPSI ?? '')) : null;
+
+                    $diagnosaIcd10Rows = $dbCustom->table('medicalrecord.diagnosa AS dgg')
+                        ->where('dgg.NOPEN', $nopen)->where('dgg.STATUS', 1)->where('dgg.INA_GROUPER', 1)
+                        ->orderBy('dgg.UTAMA')->orderBy('dgg.ID')->get(['dgg.DIAGNOSA', 'dgg.UTAMA', 'dgg.ID']);
+                    $diagnosaIcd10 = $diagnosaIcd10Rows->pluck('DIAGNOSA')->filter(fn ($x) => $x !== null && $x !== '')->unique()->values();
+                    $diagnosaIcd10Terakhir = $diagnosaIcd10Rows->sortByDesc('DIAGNOSA')->first();
+                    $diagnosaIcd10Text = (($diagnosaIcd10Terakhir->DIAGNOSA ?? null) === '')
+                        ? 'Tidak ada tambahan diagnosa Dokter'
+                        : ($diagnosaIcd10->isEmpty() ? null : $diagnosaIcd10->implode(','));
+
+                    $diagnosaIcd9Rows = $dbCustom->table('medicalrecord.prosedur AS psr')
+                        ->where('psr.NOPEN', $nopen)->where('psr.STATUS', 1)->get(['psr.KODE', 'psr.TINDAKAN']);
+                    $diagnosaIcd9Kodes = $diagnosaIcd9Rows->pluck('KODE')->filter()->unique()->values();
+                    $diagnosaIcd9Tindakan = $diagnosaIcd9Rows->pluck('TINDAKAN')->filter(fn ($x) => $x !== null && $x !== '')->unique()->values();
+                    $diagnosaIcd9Text = $diagnosaIcd9Kodes->isEmpty()
+                        ? 'Tidak ada tambahan'
+                        : '(' . $diagnosaIcd9Kodes->implode(',') . ') ' . $diagnosaIcd9Tindakan->implode(',');
+
+                    $statusJsonProsedur = $decodeJson($jsonResume->DIAGNOSA_PROSEDUR ?? null);
+                    $statusDiagUtama = collect($statusJsonProsedur)->first(fn ($x) => (int) ($x['UTAMA'] ?? 0) === 1);
+                    $statusDiagSekunder = collect($statusJsonProsedur)->first(fn ($x) => (int) ($x['UTAMA'] ?? 0) === 2);
+                    $functionsResume = $dbCustom->query()->selectRaw(
+                        'master.getKodeICD9CM(?) AS STS_PROSEDUR,
+                         master.getDiagnosa(?, 1) AS DIAGNOSAUTAMA,
+                         master.getKodeDiagnosa(?, 1) AS KODEDIAGNOSAUTAMA,
+                         master.getDiagnosa(?, 2) AS DIAGNOSASEKUNDER,
+                         master.getKodeDiagnosa(?, 2) AS KODEDIAGNOSASEKUNDER,
+                         IFNULL(layanan.getResepPulang(?), 0) AS RESEPPULANG,
+                         master.getJawabanKonsul(?) AS JAWABAN_KONSUL',
+                        [$nopen, $nopen, $nopen, $nopen, $nopen, $nopen, $nopen]
+                    )->first();
+
+                    $resumeRadarRow = (object) [];
+                    $resumeRadarRow->IDPPK = $inst->PPK ?? null;
+                    $resumeRadarRow->NAMAINSTANSI = isset($inst->NAMA) ? mb_strtoupper($inst->NAMA) : null;
+                    $resumeRadarRow->KOTA = $inst->KOTA ?? null;
+                    $resumeRadarRow->ALAMATINST = $inst->ALAMAT ?? null;
+                    $resumeRadarRow->TLP = $inst->TELEPON ?? null;
+                    $resumeRadarRow->FAX = $inst->FAX ?? null;
+                    $resumeRadarRow->EMAIL = $inst->EMAIL ?? null;
+                    $resumeRadarRow->WEBSITE = $inst->WEBSITE ?? null;
+                    $normAngka = str_pad((string) $patient->NORM, 8, '0', STR_PAD_LEFT);
+                    $resumeRadarRow->NORM = substr($normAngka, 0, 2) . '-' . substr($normAngka, 2, 2) . '-' . substr($normAngka, 4, 2) . '-' . substr($normAngka, 6);
+                    $resumeRadarRow->NO_RM = $normAngka;
+                    $resumeRadarRow->NAMALENGKAP = $callDbValue('master.getNamaLengkap(?)', [$patient->NORM]);
+                    $resumeRadarRow->TANGGAL_LAHIR = $formatTanggal($patient->TANGGAL_LAHIR, 'd-m-Y');
+                    $resumeRadarRow->JENISKELAMIN = $patient->JENISKELAMIN;
+                    $resumeRadarRow->TGLREG = $formatTanggal($patient->TANGGAL_REG);
+                    $resumeRadarRow->TGLKELUAR = $formatTanggal($pl->TANGGAL ?? null);
+                    $dateSurat = $pl->TANGGAL ?? $patient->TANGGAL_REG;
+                    $carbonSurat = $dateSurat ? Carbon::parse($dateSurat) : Carbon::now();
+                    $resumeRadarRow->TGLSURAT = $carbonSurat->day . ' ' . $bulanIndonesia[$carbonSurat->month] . ' ' . $carbonSurat->year;
+                    $resumeRadarRow->TANGGALKELUAR = $formatTanggal($patient->TANGGAL_REG, 'd-m-Y');
+                    $resumeRadarRow->RUANG_RAWAT_TERAKHIR = $ruangan
+                        ? trim($ruangan->DESKRIPSI . (($ruangKamar !== null && $ruangKamar !== '') ? ' - ' . $ruangKamar : '')) : null;
+                    $resumeRadarRow->CARA_BAYAR = $caraBayar;
+                    $resumeRadarRow->NOPEN = $nopen;
+                    $resumeRadarRow->NORM_CEK = $patient->NORM;
+                    $resumeRadarRow->ANAMNESIS = ($anamnesisText === '-' || $anamnesisText === null || $anamnesisText === '') ? 'Tidak Ada' : $anamnesisText;
+                    $resumeRadarRow->RPP = ($rppText === '-' || $rppText === null || $rppText === '') ? 'Tidak Ada' : $rppText;
+                    $resumeRadarRow->RPS = ($rpsText === '-' || $rpsText === null || $rpsText === '') ? 'Tidak Ada' : $rpsText;
+                    $resumeRadarRow->keluhan_utama = ($keluhanText === '-' || $keluhanText === null || $keluhanText === '') ? 'Tidak Ada' : $keluhanText;
+                    $resumeRadarRow->NYERI = $nyeriText;
+                    $resumeRadarRow->KESADARAN = $tvDirect->KESADARAN ?? null;
+                    $resumeRadarRow->TINGKAT_KESADARAN = $tingkatKesadaran;
+                    $resumeRadarRow->TEKANAN_DARAH = ($tvTerbaru && $tvTerbaru->SISTOLIK !== null && $tvTerbaru->DISTOLIK !== null)
+                        ? round((float) $tvTerbaru->SISTOLIK) . '/' . round((float) $tvTerbaru->DISTOLIK) : null;
+                    $resumeRadarRow->KEADAANUMUM = $tvTerbaru->KEADAAN_UMUM ?? null;
+                    $resumeRadarRow->FREKUENSI_NADI = isset($tvTerbaru->FREKUENSI_NADI) ? round((float) $tvTerbaru->FREKUENSI_NADI) : null;
+                    $resumeRadarRow->FREKUENSI_NAFAS = isset($tvTerbaru->FREKUENSI_NAFAS) ? round((float) $tvTerbaru->FREKUENSI_NAFAS) : null;
+                    $resumeRadarRow->SUHU = isset($tvTerbaru->SUHU) ? round((float) $tvTerbaru->SUHU) : null;
+                    $resumeRadarRow->SATURASI_O2 = isset($tvTerbaru->SATURASI_O2) ? round((float) $tvTerbaru->SATURASI_O2) : null;
+                    $resumeRadarRow->GCS = isset($tvTerbaru->GCS) ? round((float) $tvTerbaru->GCS) : null;
+                    $resumeRadarRow->rencana_terapi = $rencanaTerapi;
+                    $resumeRadarRow->DESKRIPSI_KONSUL = $jsonResume->DESKRIPSI_KONSUL ?? null;
+                    $resumeRadarRow->EDUKASI = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : ($edukasi->EDUKASI ?? null);
+                    $resumeRadarRow->KEMBALI_KE_UGD = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : ($edukasi->KEMBALI_KE_UGD ?? null);
+                    $resumeRadarRow->NOMOR_KONTROL = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : ($jadwalKontrol->NOMOR ?? null);
+                    $resumeRadarRow->TANGGAL_KONTROL = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? null : ($jadwalKontrol->TANGGAL ?? null);
+                    $resumeRadarRow->RUANG_KONTROL = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : $ruangKontrol;
+                    $resumeRadarRow->NOMOR_REFERENSI = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 'Tidak Ada' : ($jadwalKontrol->NOMOR_REFERENSI ?? null);
+                    $resumeRadarRow->POLIKLINIK_RS = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) ? 0 : (($jadwalKontrol && $jadwalKontrol->NOMOR) ? 1 : 0);
+                    $resumeRadarRow->INDIKASI_RAWAT_INAP = $jsonResume->INDIKASI_RAWAT_INAP ?? null;
+                    $resumeRadarRow->INDIKASI_RANAP = $indikasiRanap;
+                    $resumeRadarRow->DPJP = ($pl && $pl->DOKTER && $pegawaiDokterPulang)
+                        ? $callDbValue('master.getNamaLengkapPegawai(?)', [$pegawaiDokterPulang->NIP])
+                        : $callDbValue('master.getDPJP(?, 2)', [$nopen]);
+                    $resumeRadarRow->NIP = $tujuan && $tujuan->DOKTER
+                        ? $dbCustom->table('master.dokter')->where('ID', $tujuan->DOKTER)->value('NIP') : null;
+                    $konsultasi = $jsonResume->DESKRIPSI_KONSUL ?? null;
+                    if ($konsultasi === '-' || $konsultasi === '') $konsultasi = $functionsResume->JAWABAN_KONSUL ?? null;
+                    $resumeRadarRow->KONSULTASI = ($konsultasi === null || $konsultasi === '') ? 'Tidak Ada' : $konsultasi;
+                    $resumeRadarRow->HARI_INI = Carbon::now()->format('Y-m-d H:i:s');
+                    $tanggalHariIni = Carbon::parse($patient->TANGGAL_REG);
+                    $resumeRadarRow->TANGGAL_HARI_INI = $tanggalHariIni->day . ' ' . $bulanIndonesia[$tanggalHariIni->month] . ' ' . $tanggalHariIni->year;
+                    $resumeRadarRow->KEADAAN_KELUAR = $keadaanKeluar->DESKRIPSI ?? null;
+                    $resumeRadarRow->PENANGGUNG_JAWAB_PASIEN = !empty($penanggungJawab->NAMA)
+                        ? $penanggungJawab->NAMA
+                        : (!empty($pengantar->NAMA) ? $pengantar->NAMA : 'Mohon Inputkan Data Penanggungjawab/Pengantar Pasien');
+                    $resumeRadarRow->NAMA_KELUARGA_PASIEN = $keluarga->NAMA ?? null;
+                    $resumeRadarRow->DOKTER = $resumeRadarRow->NIP
+                        ? $callDbValue('master.getNamaLengkapPegawai(?)', [$resumeRadarRow->NIP]) : null;
+                    $resumeRadarRow->SEMBUH = (int) (($keadaanKeluar->ID ?? 0) === 1);
+                    $resumeRadarRow->MEMBAIK = (int) (($keadaanKeluar->ID ?? 0) === 2);
+                    $resumeRadarRow->BELUM_SEMBUH = (int) (($keadaanKeluar->ID ?? 0) === 3);
+                    $resumeRadarRow->MENINGGAL_KURANG48 = (int) (($keadaanKeluar->ID ?? 0) === 4);
+                    $resumeRadarRow->MENINGGAL_LEBIH48 = (int) (($keadaanKeluar->ID ?? 0) === 5);
+                    $resumeRadarRow->KDOA = (int) (($keadaanKeluar->ID ?? 0) === 6);
+                    $resumeRadarRow->KRUJUK = (int) (($keadaanKeluar->ID ?? 0) === 7);
+                    $resumeRadarRow->CARA_KELUAR = $caraKeluar->DESKRIPSI ?? null;
+                    $resumeRadarRow->DIIJINKAN_PULANG = (int) (($caraKeluar->ID ?? 0) === 1);
+                    $resumeRadarRow->PULANG_PAKSA = (int) (($caraKeluar->ID ?? 0) === 2);
+                    $resumeRadarRow->DIRUJUK = (int) (($caraKeluar->ID ?? 0) === 3);
+                    $resumeRadarRow->LAIN_LAIN = (int) (($caraKeluar->ID ?? 0) === 4);
+                    $resumeRadarRow->PINDAH_RS = (int) (($caraKeluar->ID ?? 0) === 5);
+                    $resumeRadarRow->CMENINGGAL = (int) (($caraKeluar->ID ?? 0) === 6);
+                    $resumeRadarRow->CDOA = (int) (($caraKeluar->ID ?? 0) === 7);
+                    $alergi = $jsonResume->ALERGI_REAKSI_OBAT ?? null;
+                    $resumeRadarRow->ALERGI = ($alergi === '-' || $alergi === '' || $alergi === null) ? 'Tidak Ada' : $alergi;
+                    $resumeRadarRow->LAB = $hasilLabText;
+                    $resumeRadarRow->RAD = $hasilRadText;
+                    $resumeRadarRow->DESKRIPSI_HASIL_PENUNJANG_LAINYA = $jsonResume->DESKRIPSI_HASIL_PENUNJANG_LAINYA ?? null;
+                    $resumeRadarRow->DIAGNOSA_DOKTER_ICD10 = $diagnosaIcd10Text;
+                    $resumeRadarRow->DIAGNOSA_DOKTER_ICD9 = $diagnosaIcd9Text;
+                    $diet = $jsonResume->RENCANA_DIET ?? null;
+                    $resumeRadarRow->RENCANA_DIET = in_array((int) ($keadaanKeluar->ID ?? 0), [4, 5], true) || $diet === '' ? 'Tidak Ada' : $diet;
+                    $resumeRadarRow->BERKAS_LAB = ($tagihan && $tagihan->LABORATORIUM !== null && (string) $tagihan->LABORATORIUM !== '0,00') ? 'Terlampir' : 'Tidak Ada';
+                    $resumeRadarRow->BERKAS_RAD = ($tagihan && $tagihan->RADIOLOGI !== null && (string) $tagihan->RADIOLOGI !== '0,00') ? 'Terlampir' : 'Tidak Ada';
+                    $resumeRadarRow->TGL_DAFTAR_AWAL = $formatTanggal($tanggalDaftarAwal);
+                    $resumeRadarRow->RESEPPULANG = $functionsResume->RESEPPULANG ?? 0;
+                    $resumeRadarRow->STS_DIAG_UTAMA = $statusDiagUtama['ID'] ?? 0;
+                    $resumeRadarRow->STS_DIAG_SEKUNDER = $statusDiagSekunder['ID'] ?? 0;
+                    $resumeRadarRow->STS_PROSEDUR = $functionsResume->STS_PROSEDUR ?? 0;
+                    $resumeRadarRow->DIAGNOSAUTAMA = isset($functionsResume->DIAGNOSAUTAMA) ? mb_strtoupper($functionsResume->DIAGNOSAUTAMA) : null;
+                    $resumeRadarRow->KODEDIAGNOSAUTAMA = $functionsResume->KODEDIAGNOSAUTAMA ?? null;
+                    $resumeRadarRow->DIAGNOSASEKUNDER = $functionsResume->DIAGNOSASEKUNDER ?? null;
+                    $resumeRadarRow->KODEDIAGNOSASEKUNDER = $functionsResume->KODEDIAGNOSASEKUNDER ?? null;
+                    $fisik = $dbCustom->table('medicalrecord.pemeriksaan_fisik')
+                        ->where('PENDAFTARAN', $nopen)->orderByDesc('TANGGAL')->value('DESKRIPSI');
+                    $resumeRadarRow->FISIK = $fisik ? str_replace(['<div', '<p'], ['<br><div', '<br><p'], $fisik) : null;
+
+                    /* =============================================================
+                     * B. DIAGNOSIS / PROSEDUR / FARMASI. JSON diproses di PHP;
+                     *    detail tabel dibaca melalui Query Builder, tanpa temp table.
+                     * =========================================================== */
+                    $resumeJsonRecord = $rm ?: (object) [];
+                    $jsonProsedur = $decodeJson($resumeJsonRecord->DIAGNOSA_PROSEDUR ?? null);
+                    $jsonFarmasi = $decodeJson($resumeJsonRecord->DIAGNOSA_FARMASI ?? null);
+                    $jsonAllDiagnosisIds = [];
+                    $jsonAllDiagnosisIdsByU = [1 => [], 2 => []];
+                    $allProcedureIds = [];
+                    $procedureLinesByU = [1 => [], 2 => []];
+                    $pharmacyLinesByU = [1 => [], 2 => []];
+
+                    foreach ($jsonProsedur as $diagItem) {
+                        $utama = (int) ($diagItem['UTAMA'] ?? 0);
+                        $id = (int) ($diagItem['ID'] ?? 0);
+                        if ($id > 0) {
+                            $jsonAllDiagnosisIds[$id] = true;
+                            if (isset($jsonAllDiagnosisIdsByU[$utama])) $jsonAllDiagnosisIdsByU[$utama][$id] = true;
+                        }
+                        foreach (($diagItem['PROSEDUR'] ?? []) as $line) {
+                            $line['ID_DIAGNOSA_JSON'] = $id;
+                            $line['UTAMA_JSON'] = $utama;
+                            $procedureLinesByU[$utama][$id][] = $line;
+                            if (!empty($line['IDPROSEDUR'])) $allProcedureIds[] = $line['IDPROSEDUR'];
+                        }
+                        if (empty($diagItem['PROSEDUR'])) $procedureLinesByU[$utama][$id] = [];
+                    }
+                    foreach ($jsonFarmasi as $diagItem) {
+                        $utama = (int) ($diagItem['UTAMA'] ?? 0);
+                        $id = (int) ($diagItem['ID'] ?? 0);
+                        if ($id > 0) {
+                            $jsonAllDiagnosisIds[$id] = true;
+                            if (isset($jsonAllDiagnosisIdsByU[$utama])) $jsonAllDiagnosisIdsByU[$utama][$id] = true;
+                        }
+                        foreach (($diagItem['FARMASI'] ?? []) as $line) {
+                            $line['ID_DIAGNOSA_JSON'] = $id;
+                            $line['UTAMA_JSON'] = $utama;
+                            $pharmacyLinesByU[$utama][$id][] = $line;
+                        }
+                        if (empty($diagItem['FARMASI'])) $pharmacyLinesByU[$utama][$id] = [];
+                    }
+                    // TEMP_DATA_FARMASI_TEMP versi lama memakai DISTINCT pada diagnosis, farmasi, dan nama barang.
+                    foreach ($pharmacyLinesByU as $utamaJson => $diagPharmacyLines) {
+                        foreach ($diagPharmacyLines as $diagId => $lines) {
+                            $unique = [];
+                            $seenFarmasi = [];
+                            foreach ($lines as $line) {
+                                $farmasiKey = (string) ($line['IDFARMASI'] ?? '');
+                                if (isset($seenFarmasi[$farmasiKey])) continue;
+                                $seenFarmasi[$farmasiKey] = true;
+                                $unique[] = $line;
+                            }
+                            $pharmacyLinesByU[$utamaJson][$diagId] = $unique;
+                        }
+                    }
+                    $allProcedureIds = array_values(array_unique($allProcedureIds));
+
+                    $diagnosesByU = [];
+                    foreach ([1, 2] as $utama) {
+                        $idsForU = array_unique(array_merge(
+                            array_keys($procedureLinesByU[$utama]),
+                            array_keys($pharmacyLinesByU[$utama])
+                        ));
+                        $dbDiagnoses = empty($idsForU) ? collect() : $dbCustom->table('medicalrecord.diagnosa AS dg')
+                            ->where('dg.NOPEN', $nopen)->where('dg.UTAMA', $utama)->where('dg.STATUS', '!=', 0)
+                            ->where('dg.INA_GROUPER', 0)->where('dg.INACBG', 1)->whereIn('dg.ID', $idsForU)
+                            ->select('dg.ID', 'dg.NOPEN', 'dg.UTAMA', 'dg.KODE', 'dg.DIAGNOSA')
+                            ->selectRaw('master.getDeskripsiICD(dg.KODE) AS DESKRIPSI_DIAGNOSA')->get()->keyBy('ID');
+
+                        $procIdList = [];
+                        foreach ($procedureLinesByU[$utama] as $diagId => $lines) {
+                            foreach ($lines as $line) if (!empty($line['IDPROSEDUR'])) $procIdList[] = $line['IDPROSEDUR'];
+                        }
+                        $procedureDetails = empty($procIdList) ? collect() : $dbCustom->table('medicalrecord.prosedur AS pr')
+                            ->whereIn('pr.ID', array_unique($procIdList))->where('pr.STATUS', '!=', 0)->where('pr.INA_GROUPER', 0)
+                            ->select('pr.ID', 'pr.KODE', 'pr.TINDAKAN')
+                            ->selectRaw('master.getDeskripsiICD(pr.KODE) AS DESKRIPSI_PROSEDUR')
+                            ->get()->keyBy('ID');
+                        $actionIds = [];
+                        foreach ($procedureLinesByU[$utama] as $lines) {
+                            foreach ($lines as $line) if (!empty($line['TINDAKANMEDIS'])) $actionIds[] = $line['TINDAKANMEDIS'];
+                        }
+                        $actions = empty($actionIds) ? collect() : $dbCustom->table('layanan.tindakan_medis AS tm')
+                            ->leftJoin('master.tindakan AS t', 'tm.TINDAKAN', '=', 't.ID')
+                            ->whereIn('tm.ID', array_unique($actionIds))->where('tm.STATUS', '!=', 0)
+                            ->get(['tm.ID', 't.NAMA'])->keyBy('ID');
+                        $pharmacyIds = [];
+                        foreach ($pharmacyLinesByU[$utama] as $lines) {
+                            foreach ($lines as $line) if (!empty($line['IDFARMASI'])) $pharmacyIds[] = $line['IDFARMASI'];
+                        }
+                        $pharmacyDetails = empty($pharmacyIds) ? collect() : $dbCustom->table('layanan.farmasi AS f')
+                            ->leftJoin('inventory.barang AS ib', 'f.FARMASI', '=', 'ib.ID')
+                            ->whereIn('f.ID', array_unique($pharmacyIds))->where('f.STATUS', '!=', 0)
+                            ->get(['f.ID', 'ib.NAMA AS NAMABARANG'])->keyBy('ID');
+
+                        $rowsForU = [];
+                        $diagnosisIdsForU = array_unique(array_merge(
+                            array_keys($procedureLinesByU[$utama]), array_keys($pharmacyLinesByU[$utama])
+                        ));
+                        sort($diagnosisIdsForU, SORT_NUMERIC);
+                        foreach ($diagnosisIdsForU as $diagId) {
+                            $diag = $dbDiagnoses->get($diagId);
+                            if (!$diag) continue;
+                            $procLines = $procedureLinesByU[$utama][$diagId] ?? [];
+                            $farmLines = $pharmacyLinesByU[$utama][$diagId] ?? [];
+                            $lineCount = max(1, count($procLines), count($farmLines));
+                            for ($lineIndex = 0; $lineIndex < $lineCount; $lineIndex++) {
+                                $procLine = $procLines[$lineIndex] ?? [];
+                                $farmLine = $farmLines[$lineIndex] ?? [];
+                                $procDetail = !empty($procLine['IDPROSEDUR']) ? $procedureDetails->get($procLine['IDPROSEDUR']) : null;
+                                $actionDetail = !empty($procLine['TINDAKANMEDIS']) ? $actions->get($procLine['TINDAKANMEDIS']) : null;
+                                $farmDetail = !empty($farmLine['IDFARMASI']) ? $pharmacyDetails->get($farmLine['IDFARMASI']) : null;
+                                $rowsForU[] = (object) [
+                                    'NOPEN' => $nopen,
+                                    'BARIS' => $lineIndex + 1,
+                                    'TINDAKANMEDIS' => $procLine['TINDAKANMEDIS'] ?? null,
+                                    'IDPROSEDUR' => $procLine['IDPROSEDUR'] ?? null,
+                                    'IDFARMASI' => $farmLine['IDFARMASI'] ?? null,
+                                    'KODE_DIAGNOSA' => $lineIndex === 0 ? ($diag->KODE ?? '') : '',
+                                    'DESKRIPSI_DIAGNOSA' => $lineIndex === 0 ? ($diag->DESKRIPSI_DIAGNOSA ?? '') : '',
+                                    'IDDIAGNOSA' => $diagId,
+                                    'DIAGNOSA' => $diag->DIAGNOSA ?? null,
+                                    'NAMATINDAKAN' => $actionDetail->NAMA ?? null,
+                                    'KODE_PROSEDUR' => $procDetail->KODE ?? null,
+                                    'DESKRIPSI_PROSEDUR' => $procDetail->DESKRIPSI_PROSEDUR ?? ($procDetail->TINDAKAN ?? null),
+                                    'NAMABARANG' => $farmDetail->NAMABARANG ?? null,
+                                ];
+                            }
+                        }
+
+                        // Diagnosis INACBG yang tidak terdaftar dalam JSON tetap ditampilkan seperti UNION ALL lama.
+                        $fallbackQuery = $dbCustom->table('medicalrecord.diagnosa AS ds')
+                            ->where('ds.NOPEN', $nopen)->where('ds.UTAMA', $utama)->where('ds.STATUS', '!=', 0)
+                            ->where('ds.INA_GROUPER', 0)->where('ds.INACBG', 1);
+                        if (!empty($jsonAllDiagnosisIdsByU[$utama])) {
+                            $fallbackQuery->whereNotIn('ds.ID', array_keys($jsonAllDiagnosisIdsByU[$utama]));
+                        }
+                        $fallbacks = $fallbackQuery->select('ds.ID', 'ds.NOPEN', 'ds.KODE', 'ds.DIAGNOSA')
+                            ->selectRaw('master.getDeskripsiICD(ds.KODE) AS DESKRIPSI_DIAGNOSA')->get();
+                        foreach ($fallbacks as $fallback) {
+                            if ($fallback->KODE === null || $fallback->KODE === '') continue;
+                            $rowsForU[] = (object) [
+                                'NOPEN' => $fallback->NOPEN, 'BARIS' => 1, 'TINDAKANMEDIS' => null,
+                                'IDPROSEDUR' => null, 'IDFARMASI' => null, 'KODE_DIAGNOSA' => $fallback->KODE,
+                                'DESKRIPSI_DIAGNOSA' => $fallback->DESKRIPSI_DIAGNOSA, 'IDDIAGNOSA' => $fallback->ID,
+                                'DIAGNOSA' => $fallback->DIAGNOSA, 'NAMATINDAKAN' => null, 'KODE_PROSEDUR' => null,
+                                'DESKRIPSI_PROSEDUR' => null, 'NAMABARANG' => null,
+                            ];
+                        }
+                        $diagnosesByU[$utama] = array_values(array_filter($rowsForU, fn ($x) =>
+                            (($x->KODE_DIAGNOSA ?? '') !== '') || $x->NAMATINDAKAN !== null || $x->NAMABARANG !== null
+                        ));
+                    }
+                    $diagnosaUtamaRows = $diagnosesByU[1] ?? [];
+                    $diagnosaSekunderRows = $diagnosesByU[2] ?? [];
+
+                    /* =============================================================
+                     * C. PROSEDUR LAIN
+                     * =========================================================== */
+                    $prosedurQuery = $dbCustom->table('medicalrecord.prosedur AS pr')
+                        ->where('pr.STATUS', '!=', 0)->where('pr.INA_GROUPER', 0)
+                        ->where('pr.NOPEN', $nopen)->where('pr.INACBG', 1);
+                    if (!empty($allProcedureIds)) $prosedurQuery->whereNotIn('pr.ID', $allProcedureIds);
+                    $prosedurRows = $prosedurQuery
+                        ->select('pr.NOPEN', 'pr.KODE AS KODE_PROSEDUR', 'pr.TINDAKAN')
+                        ->selectRaw('master.getDeskripsiICD(pr.KODE) AS DESKRIPSI_ICD')
+                        ->get();
+                    $prosedurRows->transform(function ($item) {
+                        $item->DESKRIPSI_PROSEDUR = $item->DESKRIPSI_ICD ?? $item->TINDAKAN;
+                        unset($item->DESKRIPSI_ICD);
+                        return $item;
+                    });
+                    $prosedurRows = $prosedurRows->all();
+                }
+
+                /* ---------------------------------------------------------------
+                * 5. FOLDER OUTPUT (POLA LAMA COMPILE RESUME RJ)
+                * ------------------------------------------------------------- */
+                $tanggalFolder = $resume->TGLPERIKSA
+                    ? Carbon::parse($resume->TGLPERIKSA)
+                    : Carbon::now();
+
+                $relativePath = 'files/resume/RJ/'
+                    . $tanggalFolder->format('Y') . '/'
+                    . $tanggalFolder->format('m') . '/'
+                    . $tanggalFolder->format('d') . '/'
+                    . $kunjungan;
+
+                $output = storage_path('app/public/' . $relativePath);
+                $outputDir = dirname($output);
+
+                if (!File::exists($outputDir)) {
+                    File::makeDirectory($outputDir, 0755, true);
+                }
+
+                $finalPdf = $output . '.pdf';
+                if (File::exists($finalPdf)) {
+                    File::delete($finalPdf);
+                }
+
+                $templateRadar = public_path('doc/klaim/resumemedis/rawatdarurat.docx');
+                $templateRj = public_path('doc/klaim/resumemedis/rawatjalan.docx');
+                $templatePath = $isRadar ? $templateRadar : $templateRj;
+
+                if (!File::exists($templatePath)) {
+                    throw new \RuntimeException('Template DOCX Resume Medis tidak ditemukan: ' . $templatePath);
+                }
+
+                // Logo mengikuti lokasi gambar yang direferensikan oleh JRXML lama.
+                $logoPath = public_path(
+                    ($isRadar ? 'doc/klaim/resumemedis' : 'doc/klaim/resumemedis') . '/logo-pku.png'
+                );
+
+                /* ---------------------------------------------------------------
+                * 6. HELPER GENERATE DOCX -> PDF
+                * ------------------------------------------------------------- */
+                $generateDocxPdf = function (
+                    string $template,
+                    string $basePath,
+                    array $values,
+                    array $repeatRows,
+                    array $repeatKeys,
+                    ?string $signaturePath
+                ) use ($clean, &$temporaryDocs, &$temporaryFiles, $outputDir, $logoPath) {
+                    $templateProcessor = new TemplateProcessor($template);
+
+                    // Log::debug('DEBUG PHPWORD XML ESCAPING', [
+                    //     'method_exists' => method_exists(Settings::class, 'setOutputEscapingEnabled'),
+                    //     'escaping_enabled' => Settings::isOutputEscapingEnabled(),
+                    //     'phpword_version' => defined('PhpOffice\\PhpWord\\Settings::VERSION')
+                    //         ? Settings::VERSION
+                    //         : 'unknown',
+                    // ]);
+
+                    // SetValue harus menggunakan 2 parameter. PHPWord yang melakukan XML escaping.
+                    foreach ($values as $key => $value) {
+                        $templateProcessor->setValue($key, $clean($value, ''));
+                    }
+
+                    if (is_file($logoPath)) {
+                        self::setImgWord($templateProcessor, 'LOGO_RS', $logoPath, 52);
+                    } else {
+                        $templateProcessor->setValue('LOGO_RS', '');
+                    }
+
+                    // Gandakan baris diagnosis/prosedur/obat sesuai jumlah hasil query.
+                    foreach ($repeatKeys as $marker => $keys) {
+                        $rows = $repeatRows[$marker] ?? [];
+                        if (empty($rows)) {
+                            $empty = [];
+                            foreach ($keys as $key) {
+                                $empty[$key] = '-';
+                            }
+                            $rows = [$empty];
+                        }
+
+                        $templateProcessor->cloneRow($marker, count($rows));
+
+                        foreach ($rows as $index => $rowValues) {
+                            $suffix = '#' . ($index + 1);
+                            foreach ($keys as $key) {
+                                $templateProcessor->setValue(
+                                    $key . $suffix,
+                                    $clean($rowValues[$key] ?? '-', '-')
+                                );
+                            }
+                        }
+                    }
+
+                    if ($signaturePath && is_file($signaturePath)) {
+                        self::setImgWord($templateProcessor, 'TTD_DOKTER', $signaturePath, 125);
+                    } else {
+                        throw new \RuntimeException('File tanda tangan dokter tidak tersedia untuk template Resume Medis.');
+                    }
+
+                    $docxPath = $basePath . '.docx';
+                    $pdfPath = $basePath . '.pdf';
+                    $temporaryDocs[] = $docxPath;
+                    $temporaryFiles[] = $pdfPath;
+
+                    // Bersihkan hasil lama agar pemeriksaan PDF tidak membaca file stale.
+                    foreach ([$docxPath, $pdfPath] as $oldFile) {
+                        if (File::exists($oldFile)) {
+                            File::delete($oldFile);
+                        }
+                    }
+
+                    $templateProcessor->saveAs($docxPath);
+                    clearstatcache(true, $docxPath);
+
+                    if (!File::exists($docxPath) || File::size($docxPath) === 0) {
+                        throw new \RuntimeException('Gagal membuat DOCX Resume Medis: ' . $docxPath);
+                    }
+
+                    // FIX ERROR "Array to string conversion"
+                    // [$success, $convertLog, $exitCode] = $this->libreOffice->generatePdf(
+                    //     $docxPath,
+                    //     $outputDir
+                    // );
+
+                    // clearstatcache(true, $pdfPath);
+                    // if (!$success || !File::exists($pdfPath) || File::size($pdfPath) === 0) {
+                    //     throw new \RuntimeException(
+                    //         'Gagal konversi DOCX ke PDF: ' . basename($docxPath)
+                    //         . ' | exit=' . (string) $exitCode
+                    //         . ' | log=' . (string) $convertLog
+                    //     );
+                    // }
+
+                    [$success, $convertLog, $exitCode] = $this->libreOffice->generatePdf(
+                        $docxPath,
+                        $outputDir
+                    );
+
+                    // =============================================================
+                    // DEBUG XML DOCX - TEMPORARY
+                    // LETAK: Tepat setelah saveAs() dan validasi DOCX
+                    // =============================================================
+                    // $docxDebug = [
+                    //     'zip_valid' => false,
+                    //     'xml_errors' => [],
+                    // ];
+
+                    // $zip = new \ZipArchive();
+
+                    // if ($zip->open($docxPath) === true) {
+
+                    //     $docxDebug['zip_valid'] = true;
+
+                    //     $documentXml = $zip->getFromName('word/document.xml');
+
+                    //     if ($documentXml !== false) {
+
+                    //         // Posisi error dari log sebelumnya
+                    //         $errorColumn = 12090;
+                    //         $position = $errorColumn - 1;
+                    //         $start = max(0, $position - 150);
+
+                    //         $context = substr($documentXml, $start, 300);
+
+                    //         Log::debug('DEBUG XML ERROR CONTEXT', [
+                    //             'column' => $errorColumn,
+                    //             'xml_length' => strlen($documentXml),
+                    //             'context' => $context,
+                    //             'before' => substr($documentXml, $start, $position - $start),
+                    //             'after' => substr($documentXml, $position, 150),
+                    //             'hex' => bin2hex($context),
+                    //         ]);
+
+                    //         // Cari ampersand (&) XML yang tidak valid
+                    //         preg_match_all(
+                    //             '/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/',
+                    //             $documentXml,
+                    //             $matches,
+                    //             PREG_OFFSET_CAPTURE
+                    //         );
+
+                    //         $invalidAmpersands = [];
+
+                    //         foreach ($matches[0] as $match) {
+                    //             $offset = $match[1];
+
+                    //             $invalidAmpersands[] = [
+                    //                 'offset' => $offset,
+                    //                 'context' => substr(
+                    //                     $documentXml,
+                    //                     max(0, $offset - 100),
+                    //                     200
+                    //                 ),
+                    //             ];
+                    //         }
+
+                    //         Log::debug('DEBUG INVALID XML AMPERSAND', [
+                    //             'count' => count($invalidAmpersands),
+                    //             'matches' => $invalidAmpersands,
+                    //         ]);
+                    //     }
+
+                    //     $zip->close();
+                    // }
+
+                    // Log::debug('DEBUG RESUME DOCX', $docxDebug);
+                    // =============================================================
+                    // END DEBUG XML DOCX
+                    // =============================================================
+
+                    clearstatcache(true, $pdfPath);
+
+                    if (!$success || !File::exists($pdfPath) || File::size($pdfPath) === 0) {
+                        $convertLogText = is_array($convertLog)
+                            ? implode("\n", $convertLog)
+                            : (string) $convertLog;
+
+                        throw new \RuntimeException(
+                            'Gagal konversi DOCX ke PDF: ' . basename($docxPath)
+                            . ' | exit=' . (string) $exitCode
+                            . ' | log=' . $convertLogText
+                        );
+                    }
+
+                    if (File::exists($docxPath)) {
+                        File::delete($docxPath);
+                    }
+
+                    return $pdfPath;
+                };
+
+                /* ---------------------------------------------------------------
+                * 7. FORMAT BARIS DIAGNOSA/PROSEDUR RADAR
+                * ------------------------------------------------------------- */
+                $formatCodeDescriptionRows = function (
+                    array $rows,
+                    string $sourceCodeKey,
+                    string $outputCodeKey,
+                    array $descriptionKeys,
+                    $fallbackCode = null,
+                    $fallbackDescription = null
+                ) use ($read, $clean) {
+                    $result = [];
+                    foreach ($rows as $row) {
+                        $code = $clean($read($row, $sourceCodeKey), '');
+                        $description = '';
+                        foreach ($descriptionKeys as $descriptionKey) {
+                            $candidate = $clean($read($row, $descriptionKey), '');
+                            if ($candidate !== '') {
+                                $description = $candidate;
+                                break;
+                            }
+                        }
+                        if ($code !== '' || $description !== '') {
+                            $result[] = [$outputCodeKey => $code ?: '-', 'DESC' => $description ?: '-'];
+                        }
+                    }
+
+                    if (empty($result) && ($fallbackCode !== null || $fallbackDescription !== null)) {
+                        $code = $clean($fallbackCode, '');
+                        $description = $clean($fallbackDescription, '');
+                        if ($code !== '' || $description !== '') {
+                            $result[] = [$outputCodeKey => $code ?: '-', 'DESC' => $description ?: '-'];
+                        }
+                    }
+
+                    return $result;
+                };
+
+                /* ---------------------------------------------------------------
+                * 8. GENERATE RESUME RADAR ATAU RESUME RJ
+                * ------------------------------------------------------------- */
+                if ($isRadar) {
+                    $row = $resumeRadarRow;
+
+                    $diagUtama = $formatCodeDescriptionRows(
+                        $diagnosaUtamaRows,
+                        'KODE_DIAGNOSA',
+                        'DIAG_UTAMA_KODE',
+                        ['DESKRIPSI_DIAGNOSA', 'DIAGNOSA'],
+                        $read($row, 'KODEDIAGNOSAUTAMA'),
+                        $read($row, 'DIAGNOSAUTAMA')
+                    );
+                    $diagSekunder = $formatCodeDescriptionRows(
+                        $diagnosaSekunderRows,
+                        'KODE_DIAGNOSA',
+                        'DIAG_SEK_KODE',
+                        ['DESKRIPSI_DIAGNOSA', 'DIAGNOSA'],
+                        $read($row, 'KODEDIAGNOSASEKUNDER'),
+                        $read($row, 'DIAGNOSASEKUNDER')
+                    );
+                    $prosedur = $formatCodeDescriptionRows(
+                        $prosedurRows,
+                        'KODE_PROSEDUR',
+                        'PROSEDUR_KODE',
+                        ['DESKRIPSI_PROSEDUR', 'NAMATINDAKAN'],
+                        null,
+                        null
+                    );
+
+                    $radarRepeatRows = [
+                        'DIAG_UTAMA_KODE' => array_map(fn ($item) => [
+                            'DIAG_UTAMA_KODE' => $item['DIAG_UTAMA_KODE'] ?? '-',
+                            'DIAG_UTAMA_DESC' => $item['DESC'] ?? '-',
+                        ], $diagUtama),
+                        'DIAG_SEK_KODE' => array_map(fn ($item) => [
+                            'DIAG_SEK_KODE' => $item['DIAG_SEK_KODE'] ?? '-',
+                            'DIAG_SEK_DESC' => $item['DESC'] ?? '-',
+                        ], $diagSekunder),
+                        'PROSEDUR_KODE' => array_map(fn ($item) => [
+                            'PROSEDUR_KODE' => $item['PROSEDUR_KODE'] ?? '-',
+                            'PROSEDUR_DESC' => $item['DESC'] ?? '-',
+                        ], $prosedur),
+                        'OBAT_NAMA' => array_map($formatMedicineRadar, $obatRows),
                     ];
 
-                    $suffix = $isMainVisit ? '_main' : '_konsul_' . preg_replace('/[^A-Za-z0-9_-]/', '_', $visitNumber);
-                    $base = $output . $suffix;
+                    $title = $read($row, 'RUANG_RAWAT_TERAKHIR') === null
+                        ? 'RESUME MEDIS RAWAT DARURAT'
+                        : 'RESUME MEDIS RAWAT INAP';
 
+                    $values = [
+                        'TITLE' => $title,
+                        'NAMAINSTANSI' => $read($row, 'NAMAINSTANSI'),
+                        'ALAMATINST' => $read($row, 'ALAMATINST', $read($row, 'ALAMAT')),
+                        'NAMALENGKAP' => $read($row, 'NAMALENGKAP'),
+                        'NORM' => $read($row, 'NORM'),
+                        'TANGGAL_LAHIR' => $read($row, 'TANGGAL_LAHIR'),
+                        'JENISKELAMIN' => $read($row, 'JENISKELAMIN'),
+                        'TGL_DAFTAR' => $read($row, 'TGL_DAFTAR_AWAL') ?: $read($row, 'TGLREG'),
+                        'TGL_KELUAR' => $read($row, 'TGLKELUAR') ?: $read($row, 'TANGGALKELUAR'),
+                        'RUANG_RAWAT' => $read($row, 'RUANG_RAWAT_TERAKHIR') ?: '-',
+                        'CARA_BAYAR' => $read($row, 'CARA_BAYAR'),
+                        'INDIKASI_RANAP' => $read($row, 'INDIKASI_RANAP') ?: $read($row, 'INDIKASI_RAWAT_INAP') ?: '-',
+                        'ANAMNESIS' => $read($row, 'ANAMNESIS') ?: 'Tidak Ada',
+                        'RPS' => $read($row, 'RPS') ?: 'Tidak Ada',
+                        'RPP' => $read($row, 'RPP') ?: 'Tidak Ada',
+                        'ALERGI' => $read($row, 'ALERGI') ?: 'Tidak Ada',
+                        'FISIK' => $read($row, 'FISIK') ?: 'Tidak Ada',
+                        'BERKAS_LAB' => $read($row, 'BERKAS_LAB') ?: $read($row, 'LAB', 'Tidak Ada'),
+                        'BERKAS_RAD' => $read($row, 'BERKAS_RAD') ?: $read($row, 'RAD', 'Tidak Ada'),
+                        'PENUNJANG_LAIN' => $read($row, 'DESKRIPSI_HASIL_PENUNJANG_LAINYA') ?: 'Tidak Ada',
+                        'KETERANGAN_ICD10' => $read($row, 'DIAGNOSA_DOKTER_ICD10') ?: 'Tidak Ada',
+                        'KETERANGAN_ICD9' => $read($row, 'DIAGNOSA_DOKTER_ICD9') ?: 'Tidak Ada',
+                        'RENCANA_TERAPI' => $read($row, 'RENCANA_TERAPI') ?: $read($row, 'RENCANA_TERAPI', 'Tidak Ada'),
+                        'DESKRIPSI_KONSUL' => $read($row, 'DESKRIPSI_KONSUL') ?: $read($row, 'KONSULTASI', 'Tidak Ada'),
+                        'TEKANAN_DARAH' => $read($row, 'TEKANAN_DARAH'),
+                        'FREKUENSI_NADI' => $read($row, 'FREKUENSI_NADI'),
+                        'FREKUENSI_NAFAS' => $read($row, 'FREKUENSI_NAFAS'),
+                        'SUHU' => $read($row, 'SUHU'),
+                        'KESADARAN' => $read($row, 'TINGKAT_KESADARAN') ?: $read($row, 'KEADAANUMUM') ?: 'Tidak Ada',
+                        'NYERI' => $read($row, 'NYERI') ?: 'Tidak Ada',
+                        'CHK_SEMBUH' => $checked($row, 'SEMBUH'),
+                        'CHK_BELUM_SEMBUH' => $checked($row, 'BELUM_SEMBUH'),
+                        'CHK_MEMBAIK' => $checked($row, 'MEMBAIK'),
+                        'CHK_MENINGGAL_KURANG48' => $checked($row, 'MENINGGAL_KURANG48'),
+                        'CHK_MENINGGAL_LEBIH48' => $checked($row, 'MENINGGAL_LEBIH48'),
+                        'CHK_DIIJINKAN_PULANG' => $checked($row, 'DIIJINKAN_PULANG'),
+                        'CHK_PULANG_PAKSA' => $checked($row, 'PULANG_PAKSA'),
+                        'CHK_PINDAH_RS' => $checked($row, 'PINDAH_RS'),
+                        'CHK_DIRUJUK' => $checked($row, 'DIRUJUK'),
+                        'CHK_LAIN_LAIN' => $checked($row, 'LAIN_LAIN'),
+                        'CHK_POLIKLINIK_RS' => (string) $read($row, 'POLIKLINIK_RS', '0') === '1' ? '☑' : '☐',
+                        'TERAPI_PULANG' => (string) ($read($row, 'RESEPPULANG') ?? (count($obatRows) > 0 ? 1 : 0)) === '0'
+                            ? 'Terapi Pulang Tidak Ada'
+                            : 'Terapi Pulang',
+                        'TANGGAL_KONTROL' => $read($row, 'TANGGAL_KONTROL') ?: 'Tidak Ada',
+                        'RUANG_KONTROL' => $read($row, 'RUANG_KONTROL') ?: 'Tidak Ada',
+                        'NOMOR_KONTROL' => $read($row, 'NOMOR_KONTROL') ?: 'Tidak Ada',
+                        'NOMOR_REFERENSI' => $read($row, 'NOMOR_REFERENSI') ?: 'Tidak Ada',
+                        'EDUKASI' => $read($row, 'EDUKASI') ?: 'Tidak Ada',
+                        'TGLSURAT' => $read($row, 'TGLSURAT') ?: Carbon::now()->isoFormat('D MMMM YYYY'),
+                        'NAMA_KELUARGA_PASIEN' => $read($row, 'NAMA_KELUARGA_PASIEN') ?: '-',
+                        'DOKTER' => $read($row, 'DOKTER') ?: $resume->NAMADOKTER,
+                    ];
+
+                    $base = $output . '_main';
                     $generateDocxPdf(
                         $templatePath,
                         $base,
                         $values,
-                        $rjRepeatRows,
+                        $radarRepeatRows,
                         [
-                            'OBAT_NAMA' => ['OBAT_NAMA', 'OBAT_JUMLAH', 'OBAT_ATURAN', 'OBAT_CATATAN'],
+                            'DIAG_UTAMA_KODE' => ['DIAG_UTAMA_KODE', 'DIAG_UTAMA_DESC'],
+                            'DIAG_SEK_KODE' => ['DIAG_SEK_KODE', 'DIAG_SEK_DESC'],
+                            'PROSEDUR_KODE' => ['PROSEDUR_KODE', 'PROSEDUR_DESC'],
+                            'OBAT_NAMA' => ['OBAT_NAMA', 'OBAT_JUMLAH', 'OBAT_DOSIS', 'OBAT_FREKUENSI', 'OBAT_CARA', 'OBAT_RACIKAN'],
                         ],
-                        $signaturePath
+                        $signatureMain
                     );
+                } else {
+                    // Rawat jalan tetap mencetak resume kunjungan utama dan halaman kunjungan konsul,
+                    // seperti compileResumeRj() lama.
+                    $visits = collect([[
+                        'KUNJUNGAN' => $resume->NOMOR,
+                        'DPJP' => $resume->DPJP,
+                        'NIPDOKTER' => $resume->NIPDOKTER,
+                        'NAMADOKTER' => $resume->NAMADOKTER,
+                        'IS_MAIN' => true,
+                    ]]);
+
+                    $konsulVisits = DB::table('pendaftaran.konsul AS kon')
+                        ->leftJoin('pendaftaran.kunjungan AS pk', 'pk.REF', '=', 'kon.NOMOR')
+                        ->leftJoin('master.dokter AS md', 'md.ID', '=', 'pk.DPJP')
+                        ->select(
+                            'pk.NOMOR AS KUNJUNGAN',
+                            'pk.DPJP AS DPJP',
+                            'pk.RUANGAN AS RUANGAN',
+                            DB::raw('master.getNamaLengkapPegawai(md.NIP) AS NAMADOKTER'),
+                            'md.NIP AS NIPDOKTER'
+                        )
+                        ->where('kon.KUNJUNGAN', $kunjungan)
+                        ->where('kon.STATUS', '!=', '0')
+                        ->get()
+                        ->map(fn ($item) => [
+                            'KUNJUNGAN' => $item->KUNJUNGAN,
+                            'DPJP' => $item->DPJP,
+                            'NIPDOKTER' => $item->NIPDOKTER,
+                            'NAMADOKTER' => $item->NAMADOKTER,
+                            'IS_MAIN' => false,
+                        ]);
+
+                    $visits = $visits->concat($konsulVisits);
+                    $rjRepeatRows = [
+                        'OBAT_NAMA' => array_map($formatMedicineRj, $obatRows),
+                    ];
+
+                    foreach ($visits as $index => $visit) {
+                        $visitNumber = (string) $visit['KUNJUNGAN'];
+                        $doctorId = $visit['DPJP'] ?? null;
+                        $doctorNip = $visit['NIPDOKTER'] ?? null;
+                        $doctorName = $visit['NAMADOKTER'] ?? $resume->NAMADOKTER;
+                        $isMainVisit = (bool) ($visit['IS_MAIN'] ?? false);
+
+                        $signaturePath = $isMainVisit
+                            ? $signatureMain
+                            : $getSignature($visitNumber, $doctorId, $doctorNip, $doctorName, true);
+
+
+                        // print_r($signaturePath);
+                        if (!$signaturePath) {
+                            foreach (array_unique(array_merge($temporaryDocs, $temporaryFiles)) as $temporaryFile) {
+                                if (File::exists($temporaryFile)) {
+                                    File::delete($temporaryFile);
+                                }
+                            }
+
+                            return response()->json([
+                                'success' => false,
+                                'message' => "Tanda tangan Dokter DPJP ({$doctorName}) pada Resume Konsul tidak ditemukan.",
+                            ], 404);
+                        }
+
+                        // Resume rawat jalan diambil melalui Laravel Query Builder.
+                        $row = $dbCustom->table('pendaftaran.pendaftaran AS pp')
+                            ->join('master.pasien AS p', 'pp.NORM', '=', 'p.NORM')
+                            ->join('pendaftaran.kunjungan AS pk', 'pp.NOMOR', '=', 'pk.NOPEN')
+                            ->join('master.ruangan AS r', 'pk.RUANGAN', '=', 'r.ID')
+                            ->leftJoin('master.referensi AS rjk', function ($join) {
+                                $join->on('p.JENIS_KELAMIN', '=', 'rjk.ID')->where('rjk.JENIS', 2);
+                            })
+                            ->leftJoin('master.wilayah AS wl', 'p.TEMPAT_LAHIR', '=', 'wl.ID')
+                            ->where('pp.STATUS', '!=', 0)->where('pk.STATUS', '!=', 0)
+                            ->where('pk.NOPEN', $nopen)->where('pk.NOMOR', $visitNumber)
+                            ->select(
+                                'pp.NOMOR AS NOPEN', 'pp.NORM', 'p.TANGGAL_LAHIR', 'p.TEMPAT_LAHIR',
+                                'p.JENIS_KELAMIN', 'rjk.DESKRIPSI AS JENISKELAMIN', 'wl.DESKRIPSI AS TEMPATLHR',
+                                'pk.NOMOR AS KUNJUNGAN', 'pk.MASUK', 'pk.REF', 'pk.DPJP', 'pk.RUANGAN',
+                                'r.DESKRIPSI AS UNIT'
+                            )
+                            ->selectRaw('master.getNamaLengkap(pp.NORM) AS NAMAPASIEN')
+                            ->first();
+
+                        if (!$row) {
+                            throw new \RuntimeException('Data CetakMR5Custom tidak ditemukan untuk kunjungan ' . $visitNumber);
+                        }
+
+                        $instRj = $dbCustom->table('aplikasi.instansi AS ai')
+                            ->join('master.ppk AS mp', 'ai.PPK', '=', 'mp.ID')
+                            ->join('master.wilayah AS w', 'mp.WILAYAH', '=', 'w.ID')
+                            ->select('ai.PPK', 'mp.NAMA', 'mp.ALAMAT', 'w.DESKRIPSI AS KOTA')->first();
+                        $row->NAMAINSTANSI = isset($instRj->NAMA) ? mb_strtoupper($instRj->NAMA) : null;
+                        $row->ALAMAT = $instRj->ALAMAT ?? null;
+                        $row->TGLMASUK = $formatTanggal($row->MASUK);
+                        $row->TGLPERIKSA = $formatTanggal($row->MASUK, 'd-m-Y');
+                        $row->JAMPERIKSA = $formatTanggal($row->MASUK, 'H:i:s');
+                        $row->TANGGAL_LAHIR = $formatTanggal($row->TANGGAL_LAHIR, 'd-m-Y') . ' (' . ($row->JENISKELAMIN ?? '') . ')';
+                        $normAngkaRj = str_pad((string) $row->NORM, 8, '0', STR_PAD_LEFT);
+                        $row->NORM = substr($normAngkaRj, 0, 2) . '-' . substr($normAngkaRj, 2, 2) . '-' . substr($normAngkaRj, 4, 2) . '-' . substr($normAngkaRj, 6);
+                        $row->HARI_INI = Carbon::now()->format('Y-m-d H:i:s');
+
+                        $tv = $dbCustom->table('medicalrecord.tanda_vital')->where('KUNJUNGAN', $visitNumber)
+                            ->where('STATUS', '!=', 0)->orderByDesc('TANGGAL')->first();
+                        $row->KEADAAN_UMUM = $tv->KEADAAN_UMUM ?? null;
+                        $row->FREKUENSI_NAFAS = $tv->FREKUENSI_NAFAS ?? null;
+                        $row->FREKUENSI_NADI = $tv->FREKUENSI_NADI ?? null;
+                        $row->SATURASIO2 = $tv->SATURASI_O2 ?? null;
+                        $row->ABN = $tv->ALAT_BANTU_NAFAS ?? null;
+                        $row->SUHU = $tv->SUHU ?? null;
+                        $row->DARAH = ($tv && $tv->SISTOLIK !== null && $tv->DISTOLIK !== null)
+                            ? $tv->SISTOLIK . '/' . $tv->DISTOLIK : null;
+
+                        $keluhan = $dbCustom->table('medicalrecord.keluhan_utama')
+                            ->where('KUNJUNGAN', $visitNumber)->where('STATUS', '!=', 0)->value('DESKRIPSI');
+                        if ($keluhan === null) {
+                            $keluhan = $dbCustom->table('medicalrecord.keluhan_utama AS ku')
+                                ->join('pendaftaran.kunjungan AS pku', 'pku.NOMOR', '=', 'ku.KUNJUNGAN')
+                                ->where('pku.NOPEN', $nopen)->whereNull('pku.REF')->value('ku.DESKRIPSI');
+                        }
+                        $row->KELUHAN = ($keluhan === null || $keluhan === '-') ? 'Tidak Ada' : $keluhan;
+
+                        $rpp = $dbCustom->table('medicalrecord.rpp')->where('KUNJUNGAN', $visitNumber)->where('STATUS', '!=', 0)->value('DESKRIPSI');
+                        if ($rpp === null) $rpp = $dbCustom->table('medicalrecord.rpp')->where('KUNJUNGAN', $visitNumber)->value('DESKRIPSI');
+                        $row->RIWAYATPENYAKIT = ($rpp === '-' || $rpp === null) ? 'Tidak Ada' : $rpp;
+                        $rps = $dbCustom->table('medicalrecord.rps')->where('KUNJUNGAN', $visitNumber)->where('STATUS', '!=', 0)->value('DESKRIPSI');
+                        if ($rps === null) $rps = $dbCustom->table('medicalrecord.rps')->where('KUNJUNGAN', $visitNumber)->value('DESKRIPSI');
+                        $row->RPS = ($rps === '-' || $rps === null) ? 'Tidak Ada' : $rps;
+                        $row->FISIK = $dbCustom->table('medicalrecord.pemeriksaan_fisik')->where('PENDAFTARAN', $nopen)
+                            ->orderByDesc('TANGGAL')->value('DESKRIPSI');
+
+                        $diagnosisVisit = $dbCustom->table('medicalrecord.diagnosis')->where('KUNJUNGAN', $visitNumber)
+                            ->where('STATUS', '!=', 0)->value('DIAGNOSIS');
+                        $row->DIAGNOSIS = $callDbValue('master.getDiagnosaPasien(?)', [$nopen]) ?: $diagnosisVisit;
+                        $jenisKunjungan = $dbCustom->table('master.ruangan')->where('ID', $row->RUANGAN)->value('JENIS_KUNJUNGAN');
+                        $row->KODEMR1 = $jenisKunjungan !== null
+                            ? $dbCustom->table('master.jenis_berkas_rm')->where('JENIS', $jenisKunjungan)->where('ID', 2)->value('KODE')
+                            : null;
+
+                        $keluhanAnamnesis = $dbCustom->table('medicalrecord.anamnesis')->where('KUNJUNGAN', $visitNumber)
+                            ->where('STATUS', '!=', 0)->value('DESKRIPSI') ?: '-';
+                        $cppt = $dbCustom->table('medicalrecord.cppt')->where('KUNJUNGAN', $visitNumber)
+                            ->where('STATUS', 1)->orderByDesc('TANGGAL')->first();
+                        $subjektif = 'Anamnesis / Riwayat Penyakit Sekarang : ' . $keluhanAnamnesis
+                            . '<br>Keluhan Utama : ' . (($row->KELUHAN === 'Tidak Ada') ? '-' : $row->KELUHAN);
+                        if (!empty($cppt->SUBYEKTIF)) $subjektif .= '<br><br>' . $cppt->SUBYEKTIF;
+                        $textFields = $dbCustom->query()->selectRaw(
+                            'master.getReplaceFont(?) AS SUBYEKTIF,
+                             master.getReplaceFont(?) AS OBYEKTIF,
+                             master.getReplaceFont(?) AS ASSESMENT,
+                             master.getReplaceFont(?) AS PLANNING,
+                             master.getReplaceFont(?) AS INSTRUKSI',
+                            [
+                                $subjektif,
+                                (string) ($cppt->OBYEKTIF ?? '-'),
+                                (string) ($cppt->ASSESMENT ?? '-'),
+                                (string) ($cppt->PLANNING ?? '-'),
+                                (string) ($cppt->INSTRUKSI ?? '-'),
+                            ]
+                        )->first();
+                        $row->SUBYEKTIF = $textFields->SUBYEKTIF ?? $subjektif;
+                        $row->OBYEKTIF = $textFields->OBYEKTIF ?? ($cppt->OBYEKTIF ?? '-');
+                        $row->ASSESMENT = $textFields->ASSESMENT ?? ($cppt->ASSESMENT ?? '-');
+                        $row->PLANNING = $textFields->PLANNING ?? ($cppt->PLANNING ?? '-');
+                        $row->INSTRUKSI = $textFields->INSTRUKSI ?? ($cppt->INSTRUKSI ?? '-');
+
+                        $hasKonsulVisit = $dbCustom->table('pendaftaran.konsul')->where('KUNJUNGAN', $visitNumber)->exists();
+                        $tindakanFunctions = $dbCustom->query()->selectRaw(
+                            'master.getTindakanKunjungan(?) AS TINDAKAN_KUNJUNGAN,
+                             master.getTindakanKonsulCustom(?) AS TINDAKAN_KONSUL',
+                            [$visitNumber, $nopen]
+                        )->first();
+                        $tindakan = (string) ($tindakanFunctions->TINDAKAN_KUNJUNGAN ?? '');
+                        if ($hasKonsulVisit) $tindakan .= (string) ($tindakanFunctions->TINDAKAN_KONSUL ?? '');
+                        $row->TINDAKAN = str_replace(['; -', '- '], [',', ''], $tindakan);
+
+                        $hasJawabanKonsul = $dbCustom->table('pendaftaran.jawaban_konsul AS jk')
+                            ->join('pendaftaran.kunjungan AS kunj', 'kunj.REF', '=', 'jk.KONSUL_NOMOR')
+                            ->where('kunj.NOPEN', $nopen)->exists();
+                        $row->KONSUL = $hasJawabanKonsul
+                            ? $callDbValue('master.getJawabanKonsulCustom(?)', [$nopen])
+                            : $callDbValue('master.getRuangKonsulCustom(?)', [$nopen]);
+
+                        $dpjpNip = $visit['NIPDOKTER'] ?? null;
+                        if (!$dpjpNip && !empty($row->DPJP)) {
+                            $dpjpNip = $dbCustom->table('master.dokter')->where('ID', $row->DPJP)->value('NIP');
+                        }
+                        $tujuanJalan = $dbCustom->table('pendaftaran.tujuan_pasien')->where('NOPEN', $nopen)->first();
+                        $dokterRegNip = $tujuanJalan && $tujuanJalan->DOKTER
+                            ? $dbCustom->table('master.dokter')->where('ID', $tujuanJalan->DOKTER)->value('NIP') : null;
+                        $row->NIP = $dpjpNip ?: $dokterRegNip;
+                        $namaDokterDpjp = $dpjpNip ? $callDbValue('master.getNamaLengkapPegawai(?)', [$dpjpNip]) : null;
+                        $namaDokterReg = $dokterRegNip ? $callDbValue('master.getNamaLengkapPegawai(?)', [$dokterRegNip]) : null;
+                        $row->DOKTER = $namaDokterDpjp ?: ($namaDokterReg ?: $doctorName);
+                        $row->RNCTERAPI = $dbCustom->table('medicalrecord.rencana_terapi')->where('KUNJUNGAN', $visitNumber)
+                            ->where('STATUS', '!=', 0)->value('DESKRIPSI');
+                        $row->JADWAL = null;
+                        $row->RIWAYATOBAT = null;
+                        $row->ORDEROBAT = null;
+                        $row->OBATRJ = null;
+
+                        $values = [
+                            'NAMAINSTANSI' => $read($row, 'NAMAINSTANSI'),
+
+
+                            'ALAMAT' => $read($row, 'ALAMAT'),
+                            'TGLMASUK' => $read($row, 'TGLMASUK'),
+                            'NAMAPASIEN' => $read($row, 'NAMAPASIEN'),
+                            'NORM' => $read($row, 'NORM'),
+                            'TANGGAL_LAHIR' => $read($row, 'TANGGAL_LAHIR'),
+                            'UNIT' => $read($row, 'UNIT'),
+                            'KELUHAN' => $read($row, 'KELUHAN') ?: 'Tidak Ada',
+                            'DARAH' => $read($row, 'DARAH'),
+                            'FREKUENSI_NADI' => $read($row, 'FREKUENSI_NADI'),
+                            'SUHU' => $read($row, 'SUHU'),
+                            'FREKUENSI_NAFAS' => $read($row, 'FREKUENSI_NAFAS'),
+                            'SATURASIO2' => $read($row, 'SATURASIO2'),
+                            'ABN' => (string) $read($row, 'ABN', '') === '2' ? 'Ya' : 'Tidak',
+                            'KEADAAN_UMUM' => $read($row, 'KEADAAN_UMUM') ?: '-',
+                            'TGLPERIKSA' => $read($row, 'TGLPERIKSA'),
+                            'JAMPERIKSA' => $read($row, 'JAMPERIKSA'),
+                            'ASSESMENT' => $read($row, 'ASSESMENT') ?: '-',
+                            'SUBYEKTIF' => $read($row, 'SUBYEKTIF') ?: '-',
+                            'OBYEKTIF' => $read($row, 'OBYEKTIF') ?: '-',
+                            'PLANNING' => $read($row, 'PLANNING') ?: '-',
+                            'INSTRUKSI' => $read($row, 'INSTRUKSI') ?: '-',
+                            'TINDAKAN' => $read($row, 'TINDAKAN') ?: '-',
+                            'KONSUL' => $read($row, 'KONSUL') ?: '-',
+                            'DOKTER' => $read($row, 'DOKTER') ?: $doctorName,
+                        ];
+
+                        $suffix = $isMainVisit ? '_main' : '_konsul_' . preg_replace('/[^A-Za-z0-9_-]/', '_', $visitNumber);
+                        $base = $output . $suffix;
+
+                        $generateDocxPdf(
+                            $templatePath,
+                            $base,
+                            $values,
+                            $rjRepeatRows,
+                            [
+                                'OBAT_NAMA' => ['OBAT_NAMA', 'OBAT_JUMLAH', 'OBAT_ATURAN', 'OBAT_CATATAN'],
+                            ],
+                            $signaturePath
+                        );
+                    }
                 }
-            }
 
-            /* ---------------------------------------------------------------
-            * 9. MERGE PDF UTAMA + PDF KONSUL
-            * ------------------------------------------------------------- */
-            if (empty($temporaryFiles)) {
-                throw new \RuntimeException('Tidak ada halaman Resume Medis yang berhasil dibuat.');
-            }
-
-            $pdf = new Fpdi();
-            foreach ($temporaryFiles as $temporaryPdf) {
-                if (!File::exists($temporaryPdf) || File::size($temporaryPdf) === 0) {
-                    continue;
+                /* ---------------------------------------------------------------
+                * 9. MERGE PDF UTAMA + PDF KONSUL
+                * ------------------------------------------------------------- */
+                if (empty($temporaryFiles)) {
+                    throw new \RuntimeException('Tidak ada halaman Resume Medis yang berhasil dibuat.');
                 }
 
-                $pageCount = $pdf->setSourceFile($temporaryPdf);
-                for ($pageNo = 1; $pageNo <= $pageCount; $pageNo++) {
-                    $templateId = $pdf->importPage($pageNo);
-                    $size = $pdf->getTemplateSize($templateId);
-                    $orientation = $size['width'] > $size['height'] ? 'L' : 'P';
-                    $pdf->AddPage($orientation, [$size['width'], $size['height']]);
-                    $pdf->useTemplate($templateId, 0, 0, $size['width'], $size['height']);
+                $pdf = new Fpdi();
+                foreach ($temporaryFiles as $temporaryPdf) {
+                    if (!File::exists($temporaryPdf) || File::size($temporaryPdf) === 0) {
+                        continue;
+                    }
+
+                    $pageCount = $pdf->setSourceFile($temporaryPdf);
+                    for ($pageNo = 1; $pageNo <= $pageCount; $pageNo++) {
+                        $templateId = $pdf->importPage($pageNo);
+                        $size = $pdf->getTemplateSize($templateId);
+                        $orientation = $size['width'] > $size['height'] ? 'L' : 'P';
+                        $pdf->AddPage($orientation, [$size['width'], $size['height']]);
+                        $pdf->useTemplate($templateId, 0, 0, $size['width'], $size['height']);
+                    }
                 }
-            }
 
-            $pdf->Output($finalPdf, 'F');
-            clearstatcache(true, $finalPdf);
+                $pdf->Output($finalPdf, 'F');
+                clearstatcache(true, $finalPdf);
 
-            if (!File::exists($finalPdf) || File::size($finalPdf) === 0) {
-                throw new \RuntimeException('PDF final Resume Medis gagal dibuat.');
-            }
-
-            /* ---------------------------------------------------------------
-            * 10. SIMPAN / UPDATE BERKAS KLAIM (JENIS 2 SEPERTI FUNCTION LAMA)
-            * ------------------------------------------------------------- */
-            $verify = klaim_file::where('nomor', $kunjungan)
-                ->where('jenis', 2)
-                ->where('status', true)
-                ->first();
-
-            if (!$verify) {
-                $post = new klaim_file();
-                $post->jenis = 2;
-                $post->nomor = $kunjungan;
-                $post->title = $kunjungan . '.pdf';
-                $post->filename = $relativePath . '.pdf';
-                $post->status = true;
-                $post->user = Auth::user()->ID;
-                $post->save();
-            }
-
-            // Hapus semua berkas temporary; file PDF final tetap disimpan.
-            foreach (array_unique(array_merge($temporaryDocs, $temporaryFiles)) as $temporaryFile) {
-                if (File::exists($temporaryFile)) {
-                    File::delete($temporaryFile);
+                if (!File::exists($finalPdf) || File::size($finalPdf) === 0) {
+                    throw new \RuntimeException('PDF final Resume Medis gagal dibuat.');
                 }
-            }
 
-            return response()->file($finalPdf, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'inline; filename="' . $kunjungan . '_resume_medis.pdf"',
-                'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
-                'Pragma' => 'no-cache',
-                'Expires' => '0',
-            ]);
-        } catch (\Throwable $e) {
-            foreach (array_unique(array_merge($temporaryDocs, $temporaryFiles)) as $temporaryFile) {
-                if (File::exists($temporaryFile)) {
-                    File::delete($temporaryFile);
+                /* ---------------------------------------------------------------
+                * 10. SIMPAN / UPDATE BERKAS KLAIM (JENIS 2 SEPERTI FUNCTION LAMA)
+                * ------------------------------------------------------------- */
+                $verify = klaim_file::where('nomor', $kunjungan)
+                    ->where('jenis', 2)
+                    ->where('status', true)
+                    ->first();
+
+                if (!$verify) {
+                    $post = new klaim_file();
+                    $post->jenis = 2;
+                    $post->nomor = $kunjungan;
+                    $post->title = $kunjungan . '.pdf';
+                    $post->filename = $relativePath . '.pdf';
+                    $post->status = true;
+                    $post->user = Auth::user()->ID;
+                    $post->save();
                 }
+
+                // Hapus semua berkas temporary; file PDF final tetap disimpan.
+                foreach (array_unique(array_merge($temporaryDocs, $temporaryFiles)) as $temporaryFile) {
+                    if (File::exists($temporaryFile)) {
+                        File::delete($temporaryFile);
+                    }
+                }
+
+                return response()->file($finalPdf, [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'inline; filename="' . $kunjungan . '_resume_medis.pdf"',
+                    'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+                    'Pragma' => 'no-cache',
+                    'Expires' => '0',
+                ]);
+            } catch (\Throwable $e) {
+                foreach (array_unique(array_merge($temporaryDocs, $temporaryFiles)) as $temporaryFile) {
+                    if (File::exists($temporaryFile)) {
+                        File::delete($temporaryFile);
+                    }
+                }
+
+                // Log::error('Generate Resume Medis gagal', [
+                //     'kunjungan' => $kunjungan,
+                //     'error' => $e->getMessage(),
+                //     'file' => $e->getFile(),
+                //     'line' => $e->getLine(),
+                // ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ], 500);
             }
-
-            // Log::error('Generate Resume Medis gagal', [
-            //     'kunjungan' => $kunjungan,
-            //     'error' => $e->getMessage(),
-            //     'file' => $e->getFile(),
-            //     'line' => $e->getLine(),
-            // ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 500);
         }
     }
 
