@@ -39,6 +39,8 @@
     <link rel="stylesheet" href="{{ asset('css/v3/components/emr-workspace.css') }}">
     <link rel="stylesheet" href="{{ asset('css/v3/components/claim-workspace.css') }}">
 
+    @stack('styles')
+
     @livewireStyles
 
 </head>

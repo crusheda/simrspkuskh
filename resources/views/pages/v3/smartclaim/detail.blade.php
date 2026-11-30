@@ -63,7 +63,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ individual('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">Individual</a>
+                        <a class="text-nowrap mt-1 text-muted">Individual</a>
                     </div>
                     <div class="list-group-item d-flex align-items-center p-3 border-top-0 border-start-0 border-end-0 border bottom-0">
                         <div class="input-group">
@@ -71,7 +71,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ sep('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">SEP</a>
+                        <a class="text-nowrap mt-1 text-muted">SEP</a>
                     </div>
                     <div class="list-group-item d-flex align-items-center p-3 border-top-0 border-start-0 border-end-0 border bottom-0">
                         <div class="input-group">
@@ -79,7 +79,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ resume('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">Resume Medis</a>
+                        <a class="text-nowrap mt-1 text-muted">Resume Medis</a>
                     </div>
                     <div class="list-group-item d-flex align-items-center p-3 border-top-0 border-start-0 border-end-0 border bottom-0">
                         <div class="input-group">
@@ -87,7 +87,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ billing('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">Billing</a>
+                        <a class="text-nowrap mt-1 text-muted">Billing</a>
                     </div>
                     <div class="list-group-item d-flex align-items-center p-3 border-top-0 border-start-0 border-end-0 border bottom-0">
                         <div class="input-group">
@@ -95,7 +95,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ laboratorium('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">Laboratorium</a>
+                        <a class="text-nowrap mt-1 text-muted">Laboratorium</a>
                     </div>
                     <div class="list-group-item d-flex align-items-center p-3 border-top-0 border-start-0 border-end-0 border bottom-0">
                         <div class="input-group">
@@ -103,7 +103,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ radiologi('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">Radiologi</a>
+                        <a class="text-nowrap mt-1 text-muted">Radiologi</a>
                     </div>
                     <div class="list-group-item d-flex align-items-center p-3 border-top-0 border-start-0 border-end-0 border bottom-0">
                         <div class="input-group">
@@ -111,7 +111,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ triage('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">Triage IGD</a>
+                        <a class="text-nowrap mt-1 text-muted">Triage IGD</a>
                     </div>
                     <div class="list-group-item d-flex align-items-center p-3 border-top-0 border-start-0 border-end-0 border bottom-0">
                         <div class="input-group">
@@ -119,7 +119,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ operasi('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">Laporan Operasi</a>
+                        <a class="text-nowrap mt-1 text-muted">Laporan Operasi</a>
                     </div>
                     <div class="list-group-item d-flex align-items-center p-3 border-top-0 border-start-0 border-end-0 border">
                         <div class="input-group">
@@ -127,7 +127,7 @@
                             data-bs-toggle="tooltip" data-bs-placement="bottom" title="Ceklist Berkas Klaim" onchange="if(this.checked){ skdp('{{ $list['KUNJUNGAN'] }}'); }
                             else {$('#preview').empty().append(`Area ini akan menampilkan Preview Berkas Klaim yang dipilih`);}" disabled>
                         </div>
-                        <a class="text-nowrap mt-1 text-dark">SKDP</a>
+                        <a class="text-nowrap mt-1 text-muted">SKDP</a>
                     </div>
                     <div id="dokumen_tambahan"></div>
                     <div id="dokumen_rehab"></div>
@@ -899,7 +899,7 @@
                                                             <li><button class="dropdown-item text-danger" id="btn-hapus-tambahan${item.id}" onclick="hapusTambahan(${item.id})"><i class="fas fa-trash me-1" style="font-size:13px"></i> Hapus</button></li>
                                                         </ul>
                                                     </div>
-                                                    <a class="text-nowrap mt-1 text-dark" style="margin-left:auto;">${item.nama_tambahan ?? '<b class="text-warning"><s>Tidak Ada Nama</s></b>'}</a>
+                                                    <a class="text-nowrap mt-1 text-muted" style="margin-left:auto;">${item.nama_tambahan ?? '<b class="text-warning"><s>Tidak Ada Nama</s></b>'}</a>
                                                 </div>`;
                                 }
                             });
@@ -920,7 +920,7 @@
                                                             <li><button class="dropdown-item text-danger" id="btn-hapus-rehab${item.id}" onclick="hapusRehab(${item.id})"><i class="fas fa-trash me-2"></i> Hapus</button></li>
                                                         </ul>
                                                     </div>
-                                                    <a class="text-nowrap mt-1 text-dark" style="margin-left:auto;">${item.nama_tambahan}</a>
+                                                    <a class="text-nowrap mt-1 text-muted" style="margin-left:auto;">${item.nama_tambahan}</a>
                                                 </div>`;
                                 }
                             });
@@ -941,7 +941,7 @@
                                                             <li><button class="dropdown-item text-danger" id="btn-hapus-konsul${item.id}" onclick="hapusKonsul(${item.id})"><i class="fas fa-trash me-2"></i> Hapus</button></li>
                                                         </ul>
                                                     </div>
-                                                    <a class="text-nowrap mt-1 text-dark" style="margin-left:auto;">${item.nama_tambahan}</a>
+                                                    <a class="text-nowrap mt-1 text-muted" style="margin-left:auto;">${item.nama_tambahan}</a>
                                                 </div>`;
                                 }
                             });
@@ -1133,7 +1133,7 @@
 
                                                         </ul>
                                                     </div>
-                                                    <a class="text-nowrap mt-1 text-dark" style="margin-left:auto;">${item.nama_tambahan ?? '<b class="text-warning"><s>Tidak Ada Nama</s></b>'}</a>
+                                                    <a class="text-nowrap mt-1 text-muted" style="margin-left:auto;">${item.nama_tambahan ?? '<b class="text-warning"><s>Tidak Ada Nama</s></b>'}</a>
                                                 </div>`;
                                     // console.log('muncul');
                                 }
@@ -1161,7 +1161,7 @@
                                                             }
                                                         </ul>
                                                     </div>
-                                                    <a class="text-nowrap mt-1 text-dark" style="margin-left:auto;">${item.nama_tambahan}</a>
+                                                    <a class="text-nowrap mt-1 text-muted" style="margin-left:auto;">${item.nama_tambahan}</a>
                                                 </div>`;
                                 }
                             });
@@ -1187,7 +1187,7 @@
                                                             }
                                                         </ul>
                                                     </div>
-                                                    <a class="text-nowrap mt-1 text-dark" style="margin-left:auto;">${item.nama_tambahan}</a>
+                                                    <a class="text-nowrap mt-1 text-muted" style="margin-left:auto;">${item.nama_tambahan}</a>
                                                 </div>`;
                                 }
                             });

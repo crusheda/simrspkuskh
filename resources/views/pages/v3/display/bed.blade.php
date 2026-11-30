@@ -58,10 +58,10 @@
                 </button>
 
                 <a type="button"
-                        class="btn btn-subtle-secondary"
+                        class="btn btn-secondary"
                         href="{{ route('v2.display.bed') }}">
                     <i class="ti ti-arrows-maximize"></i>
-                    <span>Display v2</span>
+                    <span>Display Bed Sirmed v2</span>
                 </a>
 
             </div>

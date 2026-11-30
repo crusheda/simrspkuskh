@@ -61,8 +61,8 @@
 <link rel="stylesheet" href="{{ asset('css/v3/components/emr-search.css') }}">
 <link rel="stylesheet" href="{{ asset('css/v3/footer.css') }}">
 <link rel="stylesheet" href="{{ asset('css/v3/pages/dashboard.css') }}">
-<link rel="stylesheet" href="{{ asset('css/v3/pages/display_antrian_poli.css') }}">
 <link rel="stylesheet" href="{{ asset('css/v3/pages/display_bed.css') }}">
+<link rel="stylesheet" href="{{ asset('css/v3/pages/display_rating.css') }}">
 <link rel="stylesheet" href="{{ asset('css/v3/pages/log_berkas.css') }}">
 <link rel="stylesheet" href="{{ asset('css/v3/pages/notifikasi.css') }}">
 <link rel="stylesheet" href="{{ asset('css/v3/pages/profil.css') }}">

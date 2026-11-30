@@ -105,18 +105,18 @@
     <nav class="app-nav">
         @can('display_antrian_poli')
         <a
-            type="button"
-            class="app-nav-link app-nav-button"
-            href="{{ route('v2.display.antrian.poli') }}"
+            href="{{ route('v3.display.antrian.poli') }}"
+            wire:navigate
+            wire:current="active"
+            class="app-nav-link"
         >
             <i class="bi bi-display"></i>
             <span>Antrian Poliklinik</span>
         </a>
         {{-- <a
-            href="{{ route('v3.display.antrian.poli') }}"
-            wire:navigate
-            wire:current="active"
-            class="app-nav-link"
+            type="button"
+            class="app-nav-link app-nav-button"
+            href="{{ route('v2.display.antrian.poli') }}"
         >
             <i class="bi bi-display"></i>
             <span>Antrian Poliklinik</span>
@@ -135,13 +135,22 @@
         @endcan
         @can('display_rating')
         <a
+            href="{{ route('v3.display.rating') }}"
+            wire:navigate
+            wire:current="active"
+            class="app-nav-link"
+        >
+            <i class="bi bi-emoji-smile"></i>
+            <span>Rating</span>
+        </a>
+        {{-- <a
             type="button"
             class="app-nav-link app-nav-button"
             href="{{ route('v2.display.rating') }}"
         >
             <i class="bi bi-emoji-smile"></i>
             <span>Rating</span>
-        </a>
+        </a> --}}
         @endcan
     </nav>
     @endcanany

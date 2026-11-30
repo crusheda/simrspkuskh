@@ -37,7 +37,7 @@
                 </div>
 
                 {{-- POLI 2 --}}
-                <div class="dap-control-field dap-dual-field">
+                <div class="dap-control-field dap-dual-field" hidden>
                     <label for="pilih_poli2">Poliklinik 2</label>
 
                     <select class="form-select" id="pilih_poli2" disabled hidden>
@@ -52,7 +52,7 @@
                 </div>
 
                 {{-- DOKTER 2 --}}
-                <div class="dap-control-field dap-dual-field">
+                <div class="dap-control-field dap-dual-field" hidden>
                     <label for="pilih_dr2">Dokter 2</label>
 
                     <select class="form-select" id="pilih_dr2" disabled hidden>
@@ -63,68 +63,73 @@
             </div>
 
             {{-- OPTIONS --}}
-            <div class="dap-control-options">
+            <div class="dap-control-options d-flex justify-content-between">
 
-                <label class="dap-option">
-                    <input type="checkbox" id="showNama">
-                    <span class="dap-option-indicator"></span>
-                    <span>Identitas Pasien</span>
-                </label>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="dap-option">
+                        <input type="checkbox" id="showNama">
+                        <span class="dap-option-indicator"></span>
+                        <span>Identitas Pasien</span>
+                    </label>
 
-                <label class="dap-option dap-option-dual">
-                    <input type="checkbox" id="showMultipleDisplay">
-                    <span class="dap-option-indicator"></span>
-                    <span>Dual Display</span>
-                </label>
+                    <label class="dap-option dap-option-dual">
+                        <input type="checkbox" id="showMultipleDisplay">
+                        <span class="dap-option-indicator"></span>
+                        <span>Dual Display</span>
+                    </label>
 
-                <button
-                    type="button"
-                    class="btn btn-primary dap-apply-btn"
-                    id="tampil_antrian"
-                    disabled
-                >
-                    <i class="fas fa-search me-2"></i>
-                    <span>Terapkan</span>
-                </button>
+                    <button
+                        type="button"
+                        class="btn btn-primary dap-apply-btn"
+                        id="tampil_antrian"
+                        disabled
+                    >
+                        <i class="fas fa-search me-2"></i>
+                        <span>Terapkan</span>
+                    </button>
+                </div>
+
+                {{-- DISPLAY ACTIONS --}}
+                <div class="dap-control-actions">
+
+                    <button
+                        type="button"
+                        id="openFullscreenBtn"
+                        class="btn btn-success dap-icon-btn"
+                        disabled
+                        title="Fullscreen"
+                    >
+                        <i class="ti ti-arrows-maximize"></i>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-danger dap-icon-btn"
+                        id="pause"
+                        hidden
+                        title="Pause"
+                    >
+                        <i class="ti ti-player-pause"></i>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-info dap-icon-btn"
+                        id="resume"
+                        hidden
+                        title="Resume"
+                    >
+                        <i class="ti ti-player-play"></i>
+                    </button>
+
+                    <a href="{{ route('v2.display.antrian.poli') }}" class="btn btn-secondary"><i class="bi bi-display me-1"></i> Display Sirmed v2</a>
+
+                </div>
 
             </div>
 
         </div>
 
-        {{-- DISPLAY ACTIONS --}}
-        <div class="dap-control-actions">
-
-            <button
-                type="button"
-                id="openFullscreenBtn"
-                class="btn btn-success dap-icon-btn"
-                disabled
-                title="Fullscreen"
-            >
-                <i class="ti ti-arrows-maximize"></i>
-            </button>
-
-            <button
-                type="button"
-                class="btn btn-danger dap-icon-btn"
-                id="pause"
-                hidden
-                title="Pause"
-            >
-                <i class="ti ti-player-pause"></i>
-            </button>
-
-            <button
-                type="button"
-                class="btn btn-info dap-icon-btn"
-                id="resume"
-                hidden
-                title="Resume"
-            >
-                <i class="ti ti-player-play"></i>
-            </button>
-
-        </div>
     </section>
 
 
@@ -212,6 +217,19 @@
             </section>
 
         </div>
+
+        <footer class="dap-marquee">
+            <div class="dap-marquee-track">
+                <span>
+                    SELAMAT DATANG DI POLIKLINIK SPESIALIS
+                    RUMAH SAKIT PKU MUHAMMADIYAH SUKOHARJO.
+                    BILA PASIEN DIPANGGIL TIDAK ADA MAKA AKAN DILEWATI 5 PASIEN BERIKUTNYA.
+                    HARAP MENUNGGU DENGAN TERTIB.
+                    PASTIKAN NOMOR ANTRIAN SESUAI URUTAN UNTUK MEMPERCEPAT PELAYANAN.
+                    TERIMA KASIH.
+                </span>
+            </div>
+        </footer>
 
     </section>
 
@@ -313,39 +331,38 @@
 
         </div>
 
+        <footer class="dap-marquee">
+            <div class="dap-marquee-track">
+                <span>
+                    SELAMAT DATANG DI POLIKLINIK SPESIALIS
+                    RUMAH SAKIT PKU MUHAMMADIYAH SUKOHARJO.
+                    BILA PASIEN DIPANGGIL TIDAK ADA MAKA AKAN DILEWATI 5 PASIEN BERIKUTNYA.
+                    HARAP MENUNGGU DENGAN TERTIB.
+                    PASTIKAN NOMOR ANTRIAN SESUAI URUTAN UNTUK MEMPERCEPAT PELAYANAN.
+                    TERIMA KASIH.
+                </span>
+            </div>
+        </footer>
+
     </section>
-
-
-    {{-- =========================
-         FOOTER TICKER
-    ========================== --}}
-    <footer class="dap-marquee">
-
-        <div class="dap-marquee-track">
-            <span>
-                SELAMAT DATANG DI POLIKLINIK SPESIALIS
-                RUMAH SAKIT PKU MUHAMMADIYAH SUKOHARJO.
-                BILA PASIEN DIPANGGIL TIDAK ADA MAKA AKAN DILEWATI 5 PASIEN BERIKUTNYA.
-                HARAP MENUNGGU DENGAN TERTIB.
-                PASTIKAN NOMOR ANTRIAN SESUAI URUTAN UNTUK MEMPERCEPAT PELAYANAN.
-                TERIMA KASIH.
-            </span>
-        </div>
-
-    </footer>
 
 </div>
 
-{{-- DATA JS --}}
-<script>
-    window.DisplayAntrianPoliConfig = {
-        mapDokterPoli: @json($list['mapDokterPoli']),
-        semuaDokter: @json($list['dokter']),
-        apiUrl: '/api/display/antrian/poli',
-        updateUrl: @json(route('api.display.antrian.update')),
-        refreshInterval: 5000,
-        csrf: @json(csrf_token())
-    };
-</script>
-
-<script src="{{ asset('js/v3/pages/display_antrian_poli.js') }}"></script>
+@once
+    @push('styles')
+        <link rel="stylesheet" href="{{ asset('css/v3/pages/display_antrian_poli.css') }}">
+    @endpush
+    @push('scripts')
+        <script>
+            window.DisplayAntrianPoliConfig = {
+                mapDokterPoli: @json($list['mapDokterPoli']),
+                semuaDokter: @json($list['dokter']),
+                apiUrl: '/api/display/antrian/poli',
+                updateUrl: @json(route('api.display.antrian.update')),
+                refreshInterval: 5000,
+                csrf: @json(csrf_token())
+            };
+        </script>
+        <script src="{{ asset('js/v3/pages/display_antrian_poli.js') }}"></script>
+    @endpush
+@endonce

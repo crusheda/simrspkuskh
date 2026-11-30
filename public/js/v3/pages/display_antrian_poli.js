@@ -457,12 +457,13 @@
 
     function renderWaiting(items, showIdentity) {
         if (!items || !items.length) {
-            return `
-                <div class="dap-empty">
-                    <i class="ti ti-check-circle"></i>
-                    <span>Tidak ada antrean menunggu</span>
-                </div>
-            `;
+            // return `
+            //     <div class="dap-empty">
+            //         <i class="ti ti-check-circle"></i>
+            //         <span>Tidak ada antrean menunggu</span>
+            //     </div>
+            // `;
+            return ``;
         }
 
         return items
@@ -472,12 +473,13 @@
 
     function renderCalled(item, identity) {
         if (!item || !item.NOMORANTREAN) {
-            return `
-                <div class="dap-empty">
-                    <i class="ti ti-clock"></i>
-                    <span>Belum ada pasien dipanggil</span>
-                </div>
-            `;
+            // return `
+            //     <div class="dap-empty">
+            //         <i class="ti ti-clock"></i>
+            //         <span>Belum ada pasien dipanggil</span>
+            //     </div>
+            // `;
+            return ``;
         }
 
         return `
@@ -518,7 +520,7 @@
 
             <h2 class="mb-0 text-truncate">
                 Dokter:
-                <b class="text-primary fw-bold">
+                <b class="text-warning fw-bold">
                     ${escapeHtml(dokterName)}
                 </b>
             </h2>
@@ -586,6 +588,14 @@
 
     function startProgressBar() {
         stopProgressBar();
+
+        progressPaused = false;
+
+        // Progress berjalan = tombol Pause tersedia
+        $pause.prop('hidden', false);
+        $resume.prop('hidden', true);
+        $pause.prop('disabled', false);
+        $resume.prop('disabled', false);
 
         const $bar = getActiveProgressBar();
 
@@ -1028,6 +1038,19 @@
         /* DUAL DISPLAY */
         $showMultiple.on('change', function () {
             multipleDisplayEnabled = this.checked;
+
+            const $dualFields = $('.dap-dual-field');
+
+            if (multipleDisplayEnabled) {
+                $dualFields.prop('hidden', false);
+            } else {
+                $dualFields.prop('hidden', true);
+            }
+
+            $('.dap-control-panel').toggleClass(
+                'is-dual',
+                multipleDisplayEnabled
+            );
 
             if (multipleDisplayEnabled) {
                 $('nav.pc-sidebar').addClass('pc-sidebar-hide');

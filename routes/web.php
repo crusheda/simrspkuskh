@@ -40,6 +40,7 @@ use App\Livewire\Setting\Roles as SettingRoles;
 use App\Livewire\Setting\Permissions as SettingPermissions;
 use App\Livewire\Display\AntrianPoli;
 use App\Livewire\Display\Bed;
+use App\Livewire\Display\Rating;
 use App\Livewire\Log\BerkasKlaim;
 use App\Livewire\Dashboard;
 use App\Livewire\Monitoring;
@@ -70,6 +71,7 @@ Route::middleware(['auth'])
         Route::get('/dashboard', Dashboard::class)->name('v3.dashboard');
         Route::get('/display/antrian/poli', AntrianPoli::class)->name('v3.display.antrian.poli');
         Route::get('/display/bed', Bed::class)->name('v3.display.bed');
+        Route::get('/display/rating', Rating::class)->name('v3.display.rating');
         Route::get('/log/berkas/klaim', BerkasKlaim::class)->name('v3.log.berkas.klaim');
 
         Route::get('/profil', Profil::class)->name('v3.profil');
@@ -156,8 +158,9 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'v2', 'as' => ''], fu
         // ANTRIAN POLI
         Route::get('display/antrian/admisi', [AntrianAdmisiController::class, 'indexV2'])->name('v2.display.antrian.admisi');
         // RATING
-        Route::get('display/rating', [RatingController::class, 'indexV2'])->name('v2.display.rating');
-        Route::get('display/rating/laporan/{bulan}', [RatingController::class, 'laporanV2'])->name('v2.display.rating.laporan');
+        Route::get('display/rating', function () { return redirect()->route('v3.display.rating'); })->name('v2.display.rating');
+        // Route::get('display/rating', [RatingController::class, 'indexV2'])->name('v2.display.rating');
+        // Route::get('display/rating/laporan/{bulan}', [RatingController::class, 'laporanV2'])->name('v2.display.rating.laporan');
 
     // SETTING - PROFIL
         Route::get('setting/profil', [ProfilController::class, 'indexV2'])->name('v2.profil');
