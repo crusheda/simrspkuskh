@@ -1837,7 +1837,7 @@ class ResumeRanapController extends Controller
             // -----------------------------------------------------
             $kunjunganUtama = DB::table('pendaftaran.kunjungan as pk')
                 ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
-                ->where('pk.NOMOR', $kunjungan)
+                ->where('pk.NOMOR', (string)$kunjungan)
                 ->where('pk.STATUS', '!=', 0)
                 ->where('pp.STATUS', '!=', 0)
                 ->select(
@@ -1855,7 +1855,7 @@ class ResumeRanapController extends Controller
 
                 $hasilTidakSesuai[] = [
                     'id_resume' => $resumeRanap->id,
-                    'kunjungan' => $kunjungan,
+                    'kunjungan' => (string) $kunjungan,
                     'norm' => null,
                     'tanggal_ranap' => null,
                     'kunjungan_poli_igd' => null,
@@ -1888,7 +1888,7 @@ class ResumeRanapController extends Controller
                     ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
                     ->join('master.ruangan as ru', 'ru.ID', '=', 'pk.RUANGAN')
                     ->select('pk.*', 'pp.TANGGAL as TANGGAL_PENDAFTARAN')
-                    ->where('pp.NORM', $kunjunganUtama->NORM)
+                    ->where('pp.NORM', (string) $kunjunganUtama->NORM)
                     ->where('pp.STATUS', '!=', 0)
                     ->where('pk.STATUS', '!=', 0)
                     ->whereIn('ru.JENIS_KUNJUNGAN', [1, 2])
@@ -1901,7 +1901,6 @@ class ResumeRanapController extends Controller
                     ->first();
             }
 
-
             // Kunjungan Poli / IGD tidak ditemukan
             if (!$kunjunganPoli) {
 
@@ -1909,7 +1908,7 @@ class ResumeRanapController extends Controller
 
                 $hasilTidakSesuai[] = [
                     'id_resume' => $resumeRanap->id,
-                    'kunjungan' => $kunjungan,
+                    'kunjungan' => (string)$kunjungan,
                     'norm' => $kunjunganUtama->NORM,
                     'tanggal_ranap' => $kunjunganUtama->TANGGAL_PENDAFTARAN,
                     'kunjungan_poli_igd' => null,
@@ -1944,7 +1943,7 @@ class ResumeRanapController extends Controller
                     'ttv.TINGKAT_KESADARAN',
                     'refKesadaran.DESKRIPSI as DESKRIPSI_TINGKAT_KESADARAN'
                 )
-                ->where('ttv.KUNJUNGAN', $kunjunganPoli->NOMOR)
+                ->where('ttv.KUNJUNGAN', (string) $kunjunganPoli->NOMOR)
                 ->where('ttv.STATUS', 1)
                 ->orderBy('ttv.ID', 'ASC')
                 ->first();
@@ -2013,7 +2012,7 @@ class ResumeRanapController extends Controller
                     'norm' => $kunjunganUtama->NORM,
                     'tanggal_ranap' => $kunjunganUtama->TANGGAL_PENDAFTARAN,
 
-                    'kunjungan_poli_igd' => $kunjunganPoli->NOMOR,
+                    'kunjungan_poli_igd' => (string) $kunjunganPoli->NOMOR,
 
                     'ttv_id' => $tandaVital->ID ?? null,
                     'tingkat_kesadaran_id_ttv' =>
