@@ -225,6 +225,27 @@
                 : '-';
         }
 
+        function getJenisPerawatanBadge(jenisKunjungan) {
+            const jenis = String(jenisKunjungan ?? '').trim();
+
+            const mapping = {
+                '1': {
+                    label: 'RJ',
+                    className: 'bg-primary-subtle text-primary border border-primary-subtle'
+                },
+                '2': {
+                    label: 'RD',
+                    className: 'bg-danger-subtle text-danger border border-danger-subtle'
+                },
+                '3': {
+                    label: 'RI',
+                    className: 'bg-success-subtle text-success border border-success-subtle'
+                }
+            };
+
+            return mapping[jenis] ?? null;
+        }
+
         /**
          * Format tanggal lahir.
          * Input: 1992-07-21
@@ -463,6 +484,19 @@
                     patient.dokter
                 ),
 
+                jenisKunjungan: firstNonEmpty(
+                    patient.jenisKunjungan,
+                    patient.jenis_kunjungan,
+                    patient.JENIS_KUNJUNGAN
+                ),
+
+                ruangan: firstNonEmpty(
+                    patient.ruangan,
+                    patient.idRuangan,
+                    patient.IDRUANGAN,
+                    patient.RUANGAN
+                ),
+
                 namaRuangan: firstNonEmpty(
                     patient.namaRuangan,
                     patient.nama_ruangan,
@@ -517,6 +551,8 @@
                 nama: record.nama,
                 tglLahir: record.tglLahir,
                 umur: record.umur,
+                jenisKunjungan: record.jenisKunjungan,
+                ruangan: record.ruangan,
                 namaRuangan: record.namaRuangan,
                 refIdAsuransi: record.refIdAsuransi,
                 idAsuransi: record.idAsuransi,
@@ -529,31 +565,47 @@
                 url: record.url
             });
         }
-                /**
+
+        /**
          * Memperbarui label tab jika data pasien berubah.
          */
         function updatePatientTabLabel(record) {
-            if (!record || !record.tab) {
-                return;
-            }
+            if (!record || !record.tab) return;
 
-            const labelText =
-                `RM. ${formatRM(record.norm)}`; //  · ${record.nama}
+            const labelText = `RM. ${formatRM(record.norm)}`;
 
-            const label = record.tab.querySelector(
-                '.emr-tab-label'
-            );
+            const label = record.tab.querySelector('.emr-tab-label');
 
             if (label) {
                 label.textContent = labelText;
             }
 
-            record.tab.title =
-                `${labelText} | Kunjungan ${record.nomor}`;
+            const badge = record.tab.querySelector('.emr-tab-kind-badge');
+            const jenisPerawatan = getJenisPerawatanBadge(record.jenisKunjungan);
 
-            const closeButton = record.tab.querySelector(
-                '[data-close-tab]'
-            );
+            if (badge) {
+                if (jenisPerawatan) {
+                    badge.textContent = jenisPerawatan.label;
+
+                    badge.className = [
+                        'badge',
+                        'badge-sm',
+                        'emr-tab-kind-badge',
+                        ...jenisPerawatan.className.split(' ')
+                    ].join(' ');
+
+                    badge.hidden = false;
+                } else {
+                    badge.textContent = '';
+                    badge.hidden = true;
+                }
+            }
+
+            record.tab.title = `${labelText}${
+                jenisPerawatan ? ` ${jenisPerawatan.label}` : ''
+            } | Kunjungan ${record.nomor}`;
+
+            const closeButton = record.tab.querySelector('[data-close-tab]');
 
             if (closeButton) {
                 closeButton.setAttribute(
@@ -563,8 +615,7 @@
             }
 
             if (record.frame) {
-                record.frame.title =
-                    `Rekam medis ${record.nama}, kunjungan ${record.nomor}`;
+                record.frame.title = `Rekam medis ${record.nama}, kunjungan ${record.nomor}`;
             }
         }
 
@@ -593,6 +644,14 @@
 
             if (data.umur) {
                 record.umur = data.umur;
+            }
+
+            if (data.jenisKunjungan) {
+                record.jenisKunjungan = data.jenisKunjungan;
+            }
+
+            if (data.ruangan) {
+                record.ruangan = data.ruangan;
             }
 
             if (data.namaRuangan) {
@@ -708,6 +767,19 @@
                     namaDokter: firstNonEmpty(
                         emrData.namaDokter,
                         emrData.NAMADOKTER
+                    ),
+
+                    jenisKunjungan: firstNonEmpty(
+                        emrData.jenisKunjungan,
+                        emrData.jenis_kunjungan,
+                        emrData.JENIS_KUNJUNGAN
+                    ),
+
+                    ruangan: firstNonEmpty(
+                        emrData.ruangan,
+                        emrData.idRuangan,
+                        emrData.IDRUANGAN,
+                        emrData.RUANGAN
                     ),
 
                     namaRuangan: firstNonEmpty(
@@ -1750,11 +1822,13 @@
 
             workspaceState.tabSequence = tabSequence;
 
-            const labelText =
-                `RM. ${formatRM(patientData.norm)}`; //  · ${patientData.nama}
+            const labelText = `RM. ${formatRM(patientData.norm)}`; //  · ${patientData.nama}
 
-            const fullTitle =
-                `${labelText} | Kunjungan ${nomor}`;
+            const jenisPerawatan = getJenisPerawatanBadge(
+                patientData.jenisKunjungan
+            );
+
+            const fullTitle = `${labelText} | Kunjungan ${nomor}`;
 
             /* ===============================================
                MEMBUAT TAB
@@ -1792,6 +1866,22 @@
             label.className = 'emr-tab-label';
             label.textContent = labelText;
 
+            const jenisBadge = document.createElement('span');
+
+            jenisBadge.className = 'badge badge-sm emr-tab-kind-badge';
+
+            if (jenisPerawatan) {
+                jenisBadge.textContent = jenisPerawatan.label;
+
+                jenisBadge.classList.add(
+                    ...jenisPerawatan.className.split(' ')
+                );
+
+                jenisBadge.hidden = false;
+            } else {
+                jenisBadge.hidden = true;
+            }
+
             const closeButton = document.createElement('button');
 
             closeButton.type = 'button';
@@ -1812,11 +1902,7 @@
                 ></i>
             `;
 
-            tab.append(
-                icon,
-                label,
-                closeButton
-            );
+            tab.append(icon, label, jenisBadge, closeButton);
 
             tabBar.appendChild(tab);
 
@@ -1889,6 +1975,8 @@
                 idAsuransi: patientData.idAsuransi,
                 namaAsuransi: patientData.namaAsuransi,
                 noAsuransi: patientData.noAsuransi,
+                jenisKunjungan: patientData.jenisKunjungan,
+                ruangan: patientData.ruangan,
                 namaRuangan: patientData.namaRuangan,
                 namaDokter: patientData.namaDokter,
 

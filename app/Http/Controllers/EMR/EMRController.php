@@ -1041,20 +1041,22 @@ class EMRController extends Controller
         $searchNameKeyword = '%' . $escapedKeyword . '%';
 
         $data = DB::table('pendaftaran.pendaftaran as pp')
-
             ->join('pendaftaran.kunjungan as pk', function ($join) {
                 $join->on('pk.NOPEN', '=', 'pp.NOMOR')
                     ->where('pk.STATUS', '!=', 0);
             })
-
             ->leftJoin('master.pasien as ps', 'ps.NORM', '=', 'pp.NORM')
-
             ->leftJoin('master.ruangan as ru', 'ru.ID', '=', 'pk.RUANGAN')
-
+            ->leftJoin('master.ruang_kamar_tidur AS rkt', function ($join) {
+                $join->on('rkt.ID', '=', 'pk.RUANG_KAMAR_TIDUR')
+                        ->whereIn('rkt.STATUS', [1,2,3]);
+            })
+            ->leftJoin('master.ruang_kamar AS rk', function ($join) {
+                $join->on('rk.ID', '=', 'rkt.RUANG_KAMAR')
+                        ->where('rk.STATUS', 1);
+            })
             ->leftJoin('pendaftaran.penjamin as pj', 'pj.NOPEN', '=', 'pp.NOMOR')
-
             ->leftJoin('master.dokter as dr', 'dr.ID', '=', 'pk.DPJP')
-
             ->leftJoin('master.referensi as ref', function ($join) {
                 $join->on('ref.ID', '=', 'pj.JENIS')
                     ->where('ref.STATUS', 1)
@@ -1132,8 +1134,26 @@ class EMRController extends Controller
                 'pk.KELUAR as TGLKELUAR',
                 'pk.NOMOR as NOKUNJUNGAN',
                 'pk.MASUK as TGLKUNJUNGAN',
+                'pk.RUANGAN as RUANGAN',
 
-                'ru.DESKRIPSI as NAMARUANGAN',
+                'ru.JENIS_KUNJUNGAN as JENISKUNJUNGAN',
+                DB::raw("
+                    CASE
+                        WHEN
+                            NULLIF(TRIM(rk.KAMAR), '') IS NOT NULL
+                            AND NULLIF(TRIM(rkt.TEMPAT_TIDUR), '') IS NOT NULL
+                        THEN CONCAT(
+                            ru.DESKRIPSI,
+                            ' - ',
+                            rk.KAMAR,
+                            ' - ',
+                            rkt.TEMPAT_TIDUR
+                        )
+                        ELSE ru.DESKRIPSI
+                    END AS NAMARUANGAN
+                "),
+                'rk.KAMAR AS NAMAKAMAR',
+                'rkt.TEMPAT_TIDUR AS NAMATT',
 
                 'pj.NOMOR as NOMORASURANSI',
 
@@ -1200,6 +1220,7 @@ class EMRController extends Controller
                 "),
 
                 'pk.NOMOR AS NOKUNJUNGAN',
+                'pk.RUANGAN AS RUANGAN',
                 'pp.TANGGAL AS TGLDAFTAR',
                 'pk.MASUK AS TGLMASUK',
                 'pk.KELUAR AS TGLKELUAR',
@@ -1212,6 +1233,7 @@ class EMRController extends Controller
                 'pj.NOMOR AS NOASURANSI',
 
                 'ru.ID AS IDRUANGAN',
+                'ru.JENIS_KUNJUNGAN AS JENISKUNJUNGAN',
                 'ru.DESKRIPSI AS NAMARUANGAN',
                 'rk.KAMAR AS NAMAKAMAR',
                 'rkt.TEMPAT_TIDUR AS NAMATT',
@@ -1413,6 +1435,7 @@ class EMRController extends Controller
                     'ar.NOMOR AS NOMOR_ANTRIAN',
                     'ar.JENIS AS JENIS_ANTRIAN',
                     'ru.ID AS IDRUANGAN',
+                    'ru.JENIS_KUNJUNGAN AS JENISKUNJUNGAN',
                     'ru.DESKRIPSI AS NAMARUANGAN',
                     'rk.KAMAR AS NAMAKAMAR',
                     'rkt.TEMPAT_TIDUR AS NAMATT',
@@ -1778,6 +1801,7 @@ class EMRController extends Controller
                     'kjs.noSEP AS NOSEP','kjs.tglSEP AS TGLSEP',
                     'kjs.noKartu AS NOBPJS',
                     'ru.ID AS IDRUANGAN',
+                    'ru.JENIS_KUNJUNGAN AS JENISKUNJUNGAN',
                     'ru.DESKRIPSI AS NAMARUANGAN',
                     'kips.NOMOR AS NIKPASIEN',
                     'ps.NAMA AS NAMALENGKAPPASIEN',

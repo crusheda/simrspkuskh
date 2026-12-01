@@ -149,6 +149,7 @@ class EMR extends Component
                 'pjs.prolanisPRB AS PRBPASIEN',
                 'pjs.ketStatusPeserta AS STATUSBPJS',
                 'ru.ID AS IDRUANGAN',
+                'ru.JENIS_KUNJUNGAN AS JENISKUNJUNGAN',
                 'ru.DESKRIPSI AS NAMARUANGAN',
                 'rk.KAMAR AS NAMAKAMAR',
                 'rkt.TEMPAT_TIDUR AS NAMATT',

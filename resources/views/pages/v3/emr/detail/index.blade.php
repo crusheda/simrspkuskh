@@ -16,6 +16,7 @@
 <script>
     window.EMRData = {
         kunjungan: @json($list["KUNJUNGAN"]),
+        jenisKunjungan: @json($list["show"]->JENISKUNJUNGAN),
         ruangan: @json($list["show"]->IDRUANGAN),
         namaRuangan: @json($list["show"]->NAMARUANGAN),
         idDokter: @json($list["show"]->IDDOKTER),
@@ -671,6 +672,8 @@
         // Init Variabel Global into Variabel Constant
         const {
             kunjungan,
+            jenisKunjungan,
+            ruangan,
             namaRuangan,
             idDokter,
             idDokterBPJS,
@@ -1656,6 +1659,8 @@
                                                 nama: item.NAMAPASIEN ?? namaPasien,
                                                 tglLahir: item.TGLLAHIRPASIEN ?? tglLahir,
                                                 umur: item.UMURPASIEN ?? umur,
+                                                jenisKunjungan: item.JENISKUNJUNGAN ?? jenisKunjungan,
+                                                ruangan: item.RUANGAN ?? ruangan,
                                                 namaRuangan: item.NAMARUANGAN ?? namaRuangan,
                                                 namaDokter: item.NAMADOKTER ?? namaDokter,
                                                 tglMasuk: item.TGLMASUK ?? tgl_masuk,

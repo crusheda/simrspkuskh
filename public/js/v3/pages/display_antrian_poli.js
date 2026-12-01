@@ -376,27 +376,158 @@
     //         window.speechSynthesis.speak(utterance);
     //     });
     // }
+    function getIndonesianVoice() {
+        const voices = window.speechSynthesis.getVoices();
 
-    function speakText(text) {
+        // PRIORITAS 1: Google Bahasa Indonesia
+        const googleIndonesia = voices.find(voice =>
+            voice.lang.toLowerCase() === 'id-id' &&
+            voice.name.toLowerCase().includes('google')
+        );
+
+        if (googleIndonesia) return googleIndonesia;
+
+        // PRIORITAS 2: Damayanti
+        const damayanti = voices.find(voice =>
+            voice.name.toLowerCase().includes('damayanti') &&
+            voice.lang.toLowerCase().startsWith('id')
+        );
+
+        if (damayanti) return damayanti;
+
+        // PRIORITAS 3: Voice bahasa Indonesia lainnya
+        const indonesia = voices.find(voice =>
+            voice.lang.toLowerCase() === 'id-id'
+        );
+
+        if (indonesia) return indonesia;
+
+        // PRIORITAS 4: Voice locale Indonesia lainnya
+        return voices.find(voice =>
+            voice.lang.toLowerCase().startsWith('id')
+        ) || null;
+    }
+
+    function waitVoicesReady(timeout = 2000) {
         return new Promise(resolve => {
 
-            if (!window.speechSynthesis ||
-                !window.SpeechSynthesisUtterance) {
-                resolve();
-                return;
+            const synth = window.speechSynthesis;
+
+            let resolved = false;
+
+            function finish() {
+                if (resolved) return;
+
+                resolved = true;
+                synth.removeEventListener('voiceschanged', checkVoices);
+                clearTimeout(timer);
+                resolve(synth.getVoices());
             }
+
+            function checkVoices() {
+                const voices = synth.getVoices();
+
+                if (voices.length > 0) {
+                    finish();
+                }
+            }
+
+            const timer = setTimeout(finish, timeout);
+
+            synth.addEventListener('voiceschanged', checkVoices);
+
+            // Cek langsung, karena voice mungkin sudah tersedia
+            checkVoices();
+        });
+    }
+
+    async function speakText(text) {
+
+        if (!window.speechSynthesis ||
+            !window.SpeechSynthesisUtterance) {
+            console.error('[Display Antrian] Speech synthesis tidak tersedia.');
+            return;
+        }
+
+        const synth = window.speechSynthesis;
+
+        synth.cancel();
+
+        // Tunggu daftar voice browser selesai dimuat
+        await waitVoicesReady();
+
+        const voiceIndonesia = getIndonesianVoice();
+
+        // JANGAN menggunakan voice Inggris sebagai fallback
+        if (!voiceIndonesia) {
+            console.error(
+                '[Display Antrian] Voice Bahasa Indonesia tidak tersedia pada komputer ini.',
+                synth.getVoices().map(v => `${v.name} (${v.lang})`)
+            );
+
+            // Speech dilewati agar tidak salah bahasa
+            return;
+        }
+
+        return new Promise(resolve => {
 
             const utterance = new SpeechSynthesisUtterance(text);
 
-            utterance.lang = 'id-ID';
-            utter.rate = 0.9;
-            utter.pitch = 1;
-            utter.volume = 1;
+            utterance.voice = voiceIndonesia;
+            utterance.lang = voiceIndonesia.lang;
+            utterance.rate = 0.9;
+            utterance.pitch = 1.0;
+            utterance.volume = 1.0;
 
-            utterance.onend = () => resolve();
-            utterance.onerror = () => resolve();
+            console.info(
+                '[Display Antrian] Voice dipilih:',
+                voiceIndonesia.name,
+                voiceIndonesia.lang
+            );
 
-            window.speechSynthesis.speak(utterance);
+            let resolved = false;
+
+            const timeout = setTimeout(() => {
+                if (resolved) return;
+
+                console.warn('[Display Antrian] Speech timeout.');
+
+                resolved = true;
+
+                try {
+                    synth.cancel();
+                } catch (e) {
+                    console.warn(e);
+                }
+
+                resolve();
+            }, 15000);
+
+            function finish() {
+                if (resolved) return;
+
+                resolved = true;
+                clearTimeout(timeout);
+                resolve();
+            }
+
+            utterance.onstart = () => {
+                console.info('[Display Antrian] Speech dimulai:', text);
+            };
+
+            utterance.onend = finish;
+
+            utterance.onerror = event => {
+                console.error('[Display Antrian] Speech error:', event.error);
+                finish();
+            };
+
+            try {
+                synth.speak(utterance);
+            } catch (error) {
+                console.error('[Display Antrian] Gagal menjalankan speech:', error);
+                finish();
+            }
         });
     }
 

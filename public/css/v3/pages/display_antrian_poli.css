@@ -36,7 +36,7 @@
     margin-bottom: 1rem;
 
     background: linear-gradient(110deg, rgba(37, 99, 235, 0.055), transparent);
-    border: 1px solid var(--dap-border);
+    border: 2px solid var(--dap-border);
     border-radius: 1rem;
     box-shadow: 0 4px 18px rgba(0, 0, 0, .04);
 }
@@ -934,14 +934,20 @@
 }
 
 #myDiv:fullscreen .dap-queue-name,
-#myDivDual:fullscreen .dap-queue-name,
+#myDivDual:fullscreen .dap-queue-name {
+    color: #162338;
+}
+
+#myDiv:fullscreen .dap-queue-norm,
+#myDivDual:fullscreen .dap-queue-norm {
+    color: #162338;
+}
+
 #myDiv:fullscreen .dap-called-patient,
 #myDivDual:fullscreen .dap-called-patient {
     color: #ffffff;
 }
 
-#myDiv:fullscreen .dap-queue-norm,
-#myDivDual:fullscreen .dap-queue-norm,
 #myDiv:fullscreen .dap-called-norm,
 #myDivDual:fullscreen .dap-called-norm {
     color: #ffffff;

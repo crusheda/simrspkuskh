@@ -231,6 +231,8 @@
                             nama: decodeData(row.dataset.nama),
                             tglLahir: row.dataset.tgllahir,
                             umur: row.dataset.umur,
+                            jenisKunjungan: row.dataset.jenisKunjungan,
+                            ruangan: row.dataset.ruangan,
                             namaRuangan: row.dataset.namaRuangan,
                             namaDokter: decodeData(row.dataset.namaDokter),
                             refIdAsuransi: row.dataset.refIdAsuransi,
@@ -1003,6 +1005,8 @@
                             nama: decodeURIComponent(row.dataset.nama || ''),
                             tglLahir: row.dataset.tgllahir,
                             umur: row.dataset.umur,
+                            jenisKunjungan: row.dataset.jenisKunjungan,
+                            ruangan: row.dataset.ruangan,
                             namaRuangan: row.dataset.namaRuangan,
                             namaDokter: decodeURIComponent(row.dataset.namaDokter || ''),
                             tglMasuk: decodeURIComponent(row.dataset.tglMasuk || ''),
@@ -1729,6 +1733,8 @@
                                             data-ref-id-asuransi="${item.REFJENISPENJAMIN}"
                                             data-nama-asuransi="${item.NAMAPENJAMIN}"
                                             data-no-asuransi="${encodeURIComponent(item.NOMORPENJAMIN ?? '')}"
+                                            data-jenis-kunjungan="${item.JENISKUNJUNGAN}"
+                                            data-ruangan="${item.RUANGAN}"
                                             data-nama-ruangan="${item.NAMARUANGAN}"
                                             data-nama-dokter="${encodeURIComponent(item.NAMADOKTER ?? '')}"
                                             data-tgl-masuk="${encodeURIComponent(item.MASUK ?? '')}"

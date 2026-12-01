@@ -515,10 +515,10 @@
                                         <div class="form-check">
                                             <input
                                                 class="form-check-input"
-                                                type="radio"
+                                                type="checkbox"
                                                 name="layanan_lanjutan"
                                                 id="layanan_lanjutan_{{ $value }}"
-                                                value="{{ $value }}" @if ($value==1) checked @endif>
+                                                value="{{ $value }}">
 
                                             <label
                                                 class="form-check-label"

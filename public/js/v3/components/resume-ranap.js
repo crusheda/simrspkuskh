@@ -1858,10 +1858,6 @@
             updatePatientSignatureStatus();
         }
 
-        // ======================================================
-        // GET FORM DATA
-        // ======================================================
-
         function getFormData() {
 
             const data = {};
@@ -1871,6 +1867,10 @@
                 const field = this;
                 const name = field.name;
                 const type = (field.type || '').toLowerCase();
+
+                // ======================================================
+                // RADIO GROUP
+                // ======================================================
 
                 if (type === 'radio') {
 
@@ -1885,14 +1885,28 @@
                     return;
                 }
 
+                // ======================================================
+                // CHECKBOX GROUP
+                // ======================================================
+
                 if (type === 'checkbox') {
 
-                    data[name] = field.checked
-                        ? (field.value || 1)
-                        : null;
+                    // Inisialisasi hanya sekali untuk satu group
+                    if (!(name in data)) {
+                        data[name] = null;
+                    }
+
+                    // Checkbox terpilih menjadi nilai group
+                    if (field.checked) {
+                        data[name] = field.value;
+                    }
 
                     return;
                 }
+
+                // ======================================================
+                // TEXT / SELECT / INPUT LAINNYA
+                // ======================================================
 
                 const value = $(field).val();
 
@@ -2284,6 +2298,33 @@
 
             }, AUTO_SAVE_DELAY);
         }
+
+        // ======================================================
+        // LAYANAN LANJUTAN — CHECKBOX EKSKLUSIF
+        // ======================================================
+
+        $form.on(
+            'change.resumeRanap',
+            '#resume_fields input[type="checkbox"][name="layanan_lanjutan"]',
+            function () {
+
+                const selectedCheckbox = this;
+
+                // Jika checkbox dicentang,
+                // matikan pilihan checkbox lainnya
+                if (selectedCheckbox.checked) {
+
+                    $form.find(
+                        '#resume_fields input[type="checkbox"][name="layanan_lanjutan"]'
+                    ).not(selectedCheckbox).prop('checked', false);
+
+                }
+
+                // Jika checkbox yang sedang aktif diklik kembali,
+                // checked menjadi false dan layanan_lanjutan = null
+                // (tidak perlu tindakan tambahan)
+            }
+        );
 
         // ======================================================
         // EVENTS — AUTO SAVE

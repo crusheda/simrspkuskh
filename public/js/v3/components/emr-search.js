@@ -959,7 +959,7 @@
                     <div class="emr-search-visit-content">
 
                         <div class="emr-search-visit-title">
-                            ${escapeHTML(item.NAMARUANGAN ?? '-')}
+                            ${escapeHTML(item.NAMARUANGAN ?? '')}
                         </div>
 
                         <div class="emr-search-visit-info mb-2">
@@ -1100,6 +1100,8 @@
 
             umur: String(visit.UMURPASIEN ?? ''),
 
+            jenisKunjungan: String(visit.JENISKUNJUNGAN ?? ''),
+            ruangan: String(visit.RUANGAN ?? ''),
             namaRuangan: String(visit.NAMARUANGAN ?? ''),
             namaDokter: String(visit.NAMADOKTER ?? ''),
 
