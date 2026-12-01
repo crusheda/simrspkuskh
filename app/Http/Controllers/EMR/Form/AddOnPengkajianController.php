@@ -12037,88 +12037,86 @@ class AddOnPengkajianController extends Controller
 
             if ($isDokter) {
 
-                // $triageTandaVitalDokter = [
-                //     'SUHU' => $request->input('suhu', ''),
-                //     'SISTOLE' => $request->input('td_up', ''),
-                //     'DIASTOLE' => $request->input('td_down', ''),
-                //     'FREK_NADI' => $request->input('nadi', ''),
-                //     'FREK_NAFAS' => $request->input('fr', ''),
-                // ];
+                $triageTandaVitalDokter = [
+                    'SUHU' => $request->input('suhu', ''),
+                    'SISTOLE' => $request->input('td_up', ''),
+                    'DIASTOLE' => $request->input('td_down', ''),
+                    'FREK_NADI' => $request->input('nadi', ''),
+                    'FREK_NAFAS' => $request->input('fr', ''),
+                ];
 
-                // $triageQueryDokter = DB::table('medicalrecord.triage')
-                //     ->where('KUNJUNGAN', $request->NOKUNJ)
-                //     ->whereIn('STATUS', [1, 2]);
+                $triageQueryDokter = DB::table('medicalrecord.triage')
+                    ->where('KUNJUNGAN', $request->NOKUNJ)
+                    ->whereIn('STATUS', [1, 2]);
 
-                // $triageDokter = $triageQueryDokter->first();
+                $triageDokter = $triageQueryDokter->first();
 
-                // if ($triageDokter) {
+                if ($triageDokter) {
 
-                //     // Ambil TANDA_VITAL lama
-                //     $tandaVitalLama = json_decode(
-                //         $triageDokter->TANDA_VITAL ?? '{}',
-                //         true
-                //     ) ?: [];
+                    // Ambil TANDA_VITAL lama
+                    $tandaVitalLama = json_decode(
+                        $triageDokter->TANDA_VITAL ?? '{}',
+                        true
+                    ) ?: [];
 
-                //     foreach ($triageTandaVitalDokter as $key => $value) {
-                //         $nilaiLama = $tandaVitalLama[$key] ?? null;
+                    foreach ($triageTandaVitalDokter as $key => $value) {
+                        $nilaiLama = $tandaVitalLama[$key] ?? null;
 
-                //         // Update hanya jika nilai lama kosong
-                //         // if (
-                //         //     $nilaiLama === null ||
-                //         //     $nilaiLama === ''
-                //         // ) {
-                //         // $tandaVitalLama[$key] = $value;
-                //         // }
-                //         $tandaVitalLama[$key] = $value;
-                //     }
+                        // Update hanya jika nilai lama kosong
+                        // if (
+                        //     $nilaiLama === null ||
+                        //     $nilaiLama === ''
+                        // ) {
+                        // $tandaVitalLama[$key] = $value;
+                        // }
+                        $tandaVitalLama[$key] = $value;
+                    }
 
-                //     // print_r($triageTandaVitalDokter); die();
+                    $triageQueryDokter->update([
+                        'TANDA_VITAL' => json_encode(
+                            $tandaVitalLama,
+                            JSON_UNESCAPED_UNICODE
+                        ),
+                    ]);
 
-                //     $triageQueryDokter->update([
-                //         'TANDA_VITAL' => json_encode(
-                //             $tandaVitalLama,
-                //             JSON_UNESCAPED_UNICODE
-                //         ),
-                //     ]);
+                    // LOG SEMENTARA TRIAGE
+                    DB::table('medicalrecord.log_triage')->insert([
+                        'KUNJUNGAN' => $request->NOKUNJ,
+                        'TANDA_VITAL' => json_encode(
+                            $tandaVitalLama,
+                            JSON_UNESCAPED_UNICODE
+                        ),
+                        'OLEH' => auth()->id(),
+                        'STATUS' => 2,
+                        'TANGGAL' => now(),
+                    ]);
 
-                //     // LOG SEMENTARA TRIAGE
-                //     DB::table('medicalrecord.log_triage')->insert([
-                //         'KUNJUNGAN' => $request->NOKUNJ,
-                //         'TANDA_VITAL' => json_encode(
-                //             $tandaVitalLama,
-                //             JSON_UNESCAPED_UNICODE
-                //         ),
-                //         'OLEH' => auth()->id(),
-                //         'STATUS' => 2,
-                //         'TANGGAL' => now(),
-                //     ]);
+                } else {
 
-                // } else {
-
-                //     // Insert hanya jika data triage belum ada
-                //     DB::table('medicalrecord.triage')
-                //         ->insert([
-                //             'KUNJUNGAN' => $request->NOKUNJ,
-                //             'TANDA_VITAL' => json_encode(
-                //                 $triageTandaVitalDokter,
-                //                 JSON_UNESCAPED_UNICODE
-                //             ),
-                //             'OLEH' => auth()->id(),
-                //             'STATUS' => 2,
-                //             'TANGGAL' => now(),
-                //         ]);
-                //     // LOG SEMENTARA TRIAGE
-                //     DB::table('medicalrecord.log_triage')->insert([
-                //         'KUNJUNGAN' => $request->NOKUNJ,
-                //         'TANDA_VITAL' => json_encode(
-                //             $triageTandaVitalDokter,
-                //             JSON_UNESCAPED_UNICODE
-                //         ),
-                //         'OLEH' => auth()->id(),
-                //         'STATUS' => 2,
-                //         'TANGGAL' => now(),
-                //     ]);
-                // }
+                    // Insert hanya jika data triage belum ada
+                    DB::table('medicalrecord.triage')
+                        ->insert([
+                            'KUNJUNGAN' => $request->NOKUNJ,
+                            'TANDA_VITAL' => json_encode(
+                                $triageTandaVitalDokter,
+                                JSON_UNESCAPED_UNICODE
+                            ),
+                            'OLEH' => auth()->id(),
+                            'STATUS' => 2,
+                            'TANGGAL' => now(),
+                        ]);
+                    // LOG SEMENTARA TRIAGE
+                    DB::table('medicalrecord.log_triage')->insert([
+                        'KUNJUNGAN' => $request->NOKUNJ,
+                        'TANDA_VITAL' => json_encode(
+                            $triageTandaVitalDokter,
+                            JSON_UNESCAPED_UNICODE
+                        ),
+                        'OLEH' => auth()->id(),
+                        'STATUS' => 2,
+                        'TANGGAL' => now(),
+                    ]);
+                }
 
                 // ======================================================
                 // ANAMNESIS DIPEROLEH
