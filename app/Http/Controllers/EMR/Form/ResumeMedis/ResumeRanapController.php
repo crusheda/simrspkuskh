@@ -1233,7 +1233,7 @@ class ResumeRanapController extends Controller
             // TANDA VITAL
             $tandaVital = DB::table('medicalrecord.tanda_vital as ttv')
                 ->leftJoin('master.referensi as refKesadaran', function ($join) {
-                    $join->on('ttv.TINGKAT_KESADARAN', '=', 'refKesadaran.SCORING')
+                    $join->on('ttv.TINGKAT_KESADARAN', '=', 'refKesadaran.ID')
                         ->where('refKesadaran.JENIS', 179)
                         ->where('refKesadaran.STATUS', 1);
                 })
@@ -1350,7 +1350,8 @@ class ResumeRanapController extends Controller
                 );
 
                 $keadaanUmum = $ttv->KEADAAN_UMUM ?? '';
-                $deskripsiKesadaran = $ttv->DESKRIPSI_TINGKAT_KESADARAN ?? '';
+                // $deskripsiKesadaran = $ttv->DESKRIPSI_TINGKAT_KESADARAN ?? '';
+                $deskripsiKesadaran = $tandaVital->DESKRIPSI_TINGKAT_KESADARAN ?? '';
                 $vas = $ttv->VAS ?? '';
 
                 $ttvLines = [
