@@ -18,6 +18,7 @@ use App\Models\simrspku_klaim\klaim_qrcode_pegawai;
 use Illuminate\Support\Str;
 use PhpOffice\PhpWord\TemplateProcessor;
 use PhpOffice\PhpWord\Element\TextRun;
+use PhpOffice\PhpWord\Shared\Html;
 use PhpOffice\PhpWord\Style\Font;
 use PhpOffice\PhpWord\Settings;
 use Milon\Barcode\DNS2D;
@@ -2342,17 +2343,73 @@ class BerkasKlaimController extends Controller
                 ) use ($clean, &$temporaryDocs, &$temporaryFiles, $outputDir, $logoPath) {
                     $templateProcessor = new TemplateProcessor($template);
 
-                    // Log::debug('DEBUG PHPWORD XML ESCAPING', [
-                    //     'method_exists' => method_exists(Settings::class, 'setOutputEscapingEnabled'),
-                    //     'escaping_enabled' => Settings::isOutputEscapingEnabled(),
-                    //     'phpword_version' => defined('PhpOffice\\PhpWord\\Settings::VERSION')
-                    //         ? Settings::VERSION
-                    //         : 'unknown',
-                    // ]);
+                    // Field CPPT yang berpotensi memiliki HTML dan line break
+                    $cpptFields = [
+                        'SUBYEKTIF',
+                        'OBYEKTIF',
+                        'ASSESMENT',
+                        'PLANNING',
+                        'INSTRUKSI',
+                    ];
 
-                    // SetValue harus menggunakan 2 parameter. PHPWord yang melakukan XML escaping.
                     foreach ($values as $key => $value) {
-                        $templateProcessor->setValue($key, $clean($value, ''));
+
+                        if (in_array($key, $cpptFields, true)) {
+
+                            $text = (string) ($value ?? '');
+
+                            // Normalisasi karakter encoding
+                            $text = str_replace('Â°C', '°C', $text);
+
+                            // HTML <br> menjadi newline
+                            $text = preg_replace('/<br\s*\/?>/i', "\n", $text);
+
+                            // Tag block penutup menjadi newline
+                            $text = preg_replace(
+                                '/<\/(div|p|li|tr|h[1-6])\s*>/i',
+                                "\n",
+                                $text
+                            );
+
+                            // Hapus seluruh tag HTML
+                            $text = strip_tags($text);
+
+                            // Decode entity HTML
+                            $text = html_entity_decode(
+                                $text,
+                                ENT_QUOTES | ENT_HTML5,
+                                'UTF-8'
+                            );
+
+                            // Rapikan newline
+                            $text = preg_replace("/\r\n|\r/", "\n", $text);
+                            $text = preg_replace("/\n{3,}/", "\n\n", $text);
+
+                            $text = trim($text);
+
+                            // Buat TextRun Word
+                            $textRun = new TextRun();
+
+                            $lines = explode("\n", $text);
+
+                            foreach ($lines as $index => $line) {
+
+                                if ($index > 0) {
+                                    $textRun->addTextBreak();
+                                }
+
+                                if ($line !== '') {
+                                    $textRun->addText($line);
+                                }
+                            }
+
+                            $templateProcessor->setComplexBlock($key, $textRun);
+
+                        } else {
+
+                            // Field lainnya tetap menggunakan mekanisme sebelumnya
+                            $templateProcessor->setValue($key, $clean($value, ''));
+                        }
                     }
 
                     if (is_file($logoPath)) {
@@ -2818,20 +2875,27 @@ class BerkasKlaimController extends Controller
                         $row->KODEMR1 = $jenisKunjungan !== null
                             ? $dbCustom->table('master.jenis_berkas_rm')->where('JENIS', $jenisKunjungan)->where('ID', 2)->value('KODE')
                             : null;
-
                         $keluhanAnamnesis = $dbCustom->table('medicalrecord.anamnesis')->where('KUNJUNGAN', $visitNumber)
                             ->where('STATUS', '!=', 0)->value('DESKRIPSI') ?: '-';
-                        $cppt = $dbCustom->table('medicalrecord.cppt')->where('KUNJUNGAN', $visitNumber)
-                            ->where('STATUS', 1)->orderByDesc('TANGGAL')->first();
+                        $cppt = $dbCustom->table('medicalrecord.cppt')
+                            ->where('KUNJUNGAN', $visitNumber)
+                            ->where('STATUS', 1)
+                            ->orderByDesc('TANGGAL')
+                            ->first();
+
                         $subjektif = 'Anamnesis / Riwayat Penyakit Sekarang : ' . $keluhanAnamnesis
                             . '<br>Keluhan Utama : ' . (($row->KELUHAN === 'Tidak Ada') ? '-' : $row->KELUHAN);
-                        if (!empty($cppt->SUBYEKTIF)) $subjektif .= '<br><br>' . $cppt->SUBYEKTIF;
+
+                        if (!empty($cppt->SUBYEKTIF)) {
+                            $subjektif .= '<br><br>' . $cppt->SUBYEKTIF;
+                        }
+
                         $textFields = $dbCustom->query()->selectRaw(
                             'master.getReplaceFont(?) AS SUBYEKTIF,
-                             master.getReplaceFont(?) AS OBYEKTIF,
-                             master.getReplaceFont(?) AS ASSESMENT,
-                             master.getReplaceFont(?) AS PLANNING,
-                             master.getReplaceFont(?) AS INSTRUKSI',
+                            master.getReplaceFont(?) AS OBYEKTIF,
+                            master.getReplaceFont(?) AS ASSESMENT,
+                            master.getReplaceFont(?) AS PLANNING,
+                            master.getReplaceFont(?) AS INSTRUKSI',
                             [
                                 $subjektif,
                                 (string) ($cppt->OBYEKTIF ?? '-'),
@@ -2840,11 +2904,63 @@ class BerkasKlaimController extends Controller
                                 (string) ($cppt->INSTRUKSI ?? '-'),
                             ]
                         )->first();
-                        $row->SUBYEKTIF = $textFields->SUBYEKTIF ?? $subjektif;
-                        $row->OBYEKTIF = $textFields->OBYEKTIF ?? ($cppt->OBYEKTIF ?? '-');
-                        $row->ASSESMENT = $textFields->ASSESMENT ?? ($cppt->ASSESMENT ?? '-');
-                        $row->PLANNING = $textFields->PLANNING ?? ($cppt->PLANNING ?? '-');
-                        $row->INSTRUKSI = $textFields->INSTRUKSI ?? ($cppt->INSTRUKSI ?? '-');
+
+                        /**
+                         * =========================================================
+                         * FORMAT HTML CPPT MENJADI TEXT DENGAN LINE BREAK
+                         * =========================================================
+                         */
+                        $formatCpptText = function ($value, $fallback = '-') {
+                            $text = (string) ($value ?? $fallback);
+
+                            // HTML line break menjadi newline
+                            $text = preg_replace('/<br\s*\/?>/i', "\n", $text);
+
+                            // HTML block closing tags menjadi newline
+                            $text = preg_replace('/<\/(div|p|li|tr|h[1-6])\s*>/i', "\n", $text);
+
+                            // Hilangkan tag HTML, tetapi pertahankan isi teks
+                            $text = strip_tags($text);
+
+                            // Decode HTML entities
+                            $text = html_entity_decode(
+                                $text,
+                                ENT_QUOTES | ENT_HTML5,
+                                'UTF-8'
+                            );
+
+                            // Rapikan newline berlebihan
+                            $text = preg_replace("/\r\n|\r/", "\n", $text);
+                            $text = preg_replace("/\n{3,}/", "\n\n", $text);
+
+                            return trim($text);
+                        };
+
+                        /**
+                         * =========================================================
+                         * ASSIGN HASIL CPPT
+                         * =========================================================
+                         */
+                        $row->SUBYEKTIF = $formatCpptText(
+                            $textFields->SUBYEKTIF ?? $subjektif,
+                            $subjektif
+                        );
+
+                        $row->OBYEKTIF = $formatCpptText(
+                            $textFields->OBYEKTIF ?? $cppt->OBYEKTIF ?? '-'
+                        );
+
+                        $row->ASSESMENT = $formatCpptText(
+                            $textFields->ASSESMENT ?? $cppt->ASSESMENT ?? '-'
+                        );
+
+                        $row->PLANNING = $formatCpptText(
+                            $textFields->PLANNING ?? $cppt->PLANNING ?? '-'
+                        );
+
+                        $row->INSTRUKSI = $formatCpptText(
+                            $textFields->INSTRUKSI ?? $cppt->INSTRUKSI ?? '-'
+                        );
 
                         $hasKonsulVisit = $dbCustom->table('pendaftaran.konsul')->where('KUNJUNGAN', $visitNumber)->exists();
                         $tindakanFunctions = $dbCustom->query()->selectRaw(
