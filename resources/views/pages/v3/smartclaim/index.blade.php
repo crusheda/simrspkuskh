@@ -73,7 +73,7 @@
                                     </tr>
                                 </thead>
 
-                                <tbody id="tampil-tbody">
+                                <tbody id="tampil-tbody-klaim">
                                     <tr style="font-size:13px">
                                         <td colspan="4">
                                             <center>
@@ -455,7 +455,7 @@
                 .removeClass('fa-filter')
                 .addClass('fa-sync fa-spin');
 
-            $("#tampil-tbody").empty().append(`
+            $("#tampil-tbody-klaim").empty().append(`
             <tr style="font-size:13px">
                 <td colspan="4">
                     <center>
@@ -494,7 +494,7 @@
 
                 success: function(res) {
 
-                    $("#tampil-tbody").empty();
+                    $("#tampil-tbody-klaim").empty();
 
                     if ($.fn.DataTable.isDataTable('#dttable')) {
                         $('#dttable').DataTable().clear().destroy();
@@ -768,67 +768,67 @@
 
                             // ROW CLAIM
                             let content = `
-                            <tr
-                                style="cursor:pointer;"
-                                class="clickable"
-                                data-href="${urlKlaim}"
-                                data-claim-href="${urlKlaim}"
-                                data-claim-meta="${claimMeta}"
-                            >
-                                <td>
-                                    <h5 class="mb-0">
-                                        <a href="javascript:void(0);">
-                                            <b
-                                                data-bs-toggle="tooltip"
-                                                data-bs-placement="bottom"
-                                                title="Nomor Surat Elegibilitas Peserta"
-                                            >
-                                                ${SEP}
+                                <tr
+                                    style="cursor:pointer;"
+                                    class="clickable"
+                                    data-href="${urlKlaim}"
+                                    data-claim-href="${urlKlaim}"
+                                    data-claim-meta="${claimMeta}"
+                                >
+                                    <td>
+                                        <h5 class="mb-0">
+                                            <a href="javascript:void(0);">
+                                                <b
+                                                    data-bs-toggle="tooltip"
+                                                    data-bs-placement="bottom"
+                                                    title="Nomor Surat Elegibilitas Peserta"
+                                                >
+                                                    ${SEP}
+                                                </b>
+                                            </a>
+                                        </h5>
+
+                                        <p class="mb-0 fs-16 fw-bold">
+                                            RM. ${item.NORM} -
+                                            <b class="text-skyblue">
+                                                ${item.NAMAPASIEN}
                                             </b>
-                                        </a>
-                                    </h5>
+                                        </p>
 
-                                    <p class="mb-0 fs-16 fw-bold">
-                                        RM. ${item.NORM} -
-                                        <b class="text-skyblue">
-                                            ${item.NAMAPASIEN}
-                                        </b>
-                                    </p>
+                                        <p class="mb-0 fs-12">
+                                            ${item.NAMARUANGAN} - ${item.NAMADOKTER}
+                                        </p>
 
-                                    <p class="mb-0 fs-12">
-                                        ${item.NAMARUANGAN} - ${item.NAMADOKTER}
-                                    </p>
+                                        <p class="mb-0 fs-12">
+                                            Jenis Kunjungan :
+                                            &nbsp;${badgeKonsul}
+                                            ${addOnKonsul ?? ''}
+                                        </p>
+                                    </td>
 
-                                    <p class="mb-0 fs-12">
-                                        Jenis Kunjungan :
-                                        &nbsp;${badgeKonsul}
-                                        ${addOnKonsul ?? ''}
-                                    </p>
-                                </td>
+                                    <td class="text-end align-middle">
+                                        <p class="mb-0">
+                                            ${item.MASUK}
+                                        </p>
+                                    </td>
 
-                                <td class="text-end align-middle">
-                                    <p class="mb-0">
-                                        ${item.MASUK}
-                                    </p>
-                                </td>
+                                    <td
+                                        class="text-end align-middle"
+                                        style="width:1%;white-space:nowrap;"
+                                    >
+                                        ${stt}
+                                    </td>
 
-                                <td
-                                    class="text-end align-middle"
-                                    style="width:1%;white-space:nowrap;"
-                                >
-                                    ${stt}
-                                </td>
+                                    <td
+                                        class="text-end align-middle"
+                                        style="width:1%;white-space:nowrap;"
+                                    >
+                                        ${cat}
+                                    </td>
+                                </tr>
+                            `;
 
-                                <td
-                                    class="text-end align-middle"
-                                    style="width:1%;white-space:nowrap;"
-                                >
-                                    ${cat}
-                                </td>
-                            </tr>
-                        `;
-
-                            $('#tampil-tbody').append(content);
+                            $('#tampil-tbody-klaim').append(content);
                         });
                     }
 
@@ -880,7 +880,7 @@
                         position: 'topRight'
                     });
 
-                    $("#tampil-tbody").empty().append(`
+                    $("#tampil-tbody-klaim").empty().append(`
                         <tr style="font-size:13px">
                             <td colspan="4">
                                 <center>Gagal Memuat Data Klaim</center>

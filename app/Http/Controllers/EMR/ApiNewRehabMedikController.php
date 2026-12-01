@@ -723,6 +723,7 @@ class ApiNewRehabMedikController extends Controller
                 'TENAGA_MEDIS' => $dokter->ID,
                 'OLEH'         => auth()->id(),
                 'STATUS'       => 1,
+                'ISSIRMED'     => 1,
             ]);
 
             // Clone model
@@ -1068,6 +1069,7 @@ class ApiNewRehabMedikController extends Controller
                 'TENAGA_MEDIS' => $dokter->ID,
                 'OLEH'         => auth()->id(),
                 'STATUS'       => 1,
+                'ISSIRMED'     => 1,
             ]);
 
             /* ==========================
@@ -1568,6 +1570,7 @@ class ApiNewRehabMedikController extends Controller
                     'INSTRUKSI'    => $cppt_i,
                     'TENAGA_MEDIS' => $dokter->ID,
                     'STATUS'       => 1,
+                    'ISSIRMED'     => 1,
                 ]);
 
             /* ==========================
@@ -2351,6 +2354,7 @@ class ApiNewRehabMedikController extends Controller
                 'TENAGA_MEDIS' => $nakes,
                 'OLEH'         => auth()->id(),
                 'STATUS'       => 1,
+                'ISSIRMED'     => 1,
             ]);
 
             /* ==========================
@@ -2852,6 +2856,7 @@ class ApiNewRehabMedikController extends Controller
                     'PLANNING'     => $request->cppt_p_t,
                     'INSTRUKSI'    => '-',
                     'STATUS'       => 1,
+                    'ISSIRMED'     => 1,
                 ]);
 
             /* ==========================

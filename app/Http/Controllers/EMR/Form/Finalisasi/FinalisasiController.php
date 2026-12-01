@@ -921,6 +921,7 @@ class FinalisasiController extends Controller
             'TENAGA_MEDIS' => $petugas->ID,
             'OLEH' => auth()->id(),
             'STATUS' => 1,
+            'ISSIRMED' => 1,
         ];
 
         $pushCppt = DB::table('medicalrecord.push_cppt')
@@ -957,6 +958,7 @@ class FinalisasiController extends Controller
                     'TANGGAL' => now(),
                     'OLEH' => auth()->id(),
                     'STATUS' => 1,
+                    'ISSIRMED' => 1,
                 ]);
 
             return [

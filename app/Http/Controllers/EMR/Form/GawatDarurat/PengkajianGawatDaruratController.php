@@ -994,6 +994,7 @@ class PengkajianGawatDaruratController extends Controller
                     'TENAGA_MEDIS' => $getDataDokter->ID ?? 0,
                     'OLEH'         => auth()->id(),
                     'STATUS'       => 1,
+                    'ISSIRMED'     => 1,
                 ];
 
                 // ==========================================
@@ -1027,6 +1028,7 @@ class PengkajianGawatDaruratController extends Controller
                             'TANGGAL'   => now(),
                             'OLEH'      => auth()->id(),
                             'STATUS'    => 1,
+                            'ISSIRMED'  => 1,
                         ]);
 
                 } else {
@@ -1052,6 +1054,7 @@ class PengkajianGawatDaruratController extends Controller
                             'TANGGAL'    => now(),
                             'OLEH'       => auth()->id(),
                             'STATUS'     => 1,
+                            'ISSIRMED'   => 1,
                         ]);
                 }
 
