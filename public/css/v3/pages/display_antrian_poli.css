@@ -323,13 +323,14 @@
     border: 2px solid #0d6efd;
     border-radius: .8rem;
 
-    background: rgba(13, 110, 253, .05);
+    /* background: rgba(13, 110, 253, .05); */
+    background: #162338;
 
     text-align: center;
     font-size: clamp(1.3rem, 2vw, 2rem);
     font-weight: 900;
 
-    color: #0d6efd;
+    color: #ffffff;
 }
 
 .dap-queue-info {
@@ -926,7 +927,8 @@
 
 #myDiv:fullscreen .dap-queue-card,
 #myDivDual:fullscreen .dap-queue-card {
-    background: #162338;
+    /* background: #eef0f3; */
+    background: #ffffff;
     border-color: rgba(255, 255, 255, .08);
     color: #f8fafc;
 }
@@ -935,14 +937,14 @@
 #myDivDual:fullscreen .dap-queue-name,
 #myDiv:fullscreen .dap-called-patient,
 #myDivDual:fullscreen .dap-called-patient {
-    color: #f8fafc;
+    color: #ffffff;
 }
 
 #myDiv:fullscreen .dap-queue-norm,
 #myDivDual:fullscreen .dap-queue-norm,
 #myDiv:fullscreen .dap-called-norm,
 #myDivDual:fullscreen .dap-called-norm {
-    color: #94a3b8;
+    color: #ffffff;
 }
 
 /* =========================================================

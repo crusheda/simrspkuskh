@@ -82,6 +82,9 @@ Route::prefix('v3')->middleware(['web','auth'])->group(function () { // SIRMED v
     // Route::get('notifikasi/klaim', [NotifikasiController::class, 'notifikasiKlaimV3']);
     Route::post('search/emr', [EMRController::class, 'searchByKeyword']);
 
+    // VERIF TINGKAT KESADARAN [DEBUG]
+    Route::get('emr/debug/tk', [ResumeRanapController::class, 'verifTingkatKesadaran']);
+
     /*
     |--------------------------------------------------------------------------
     | CATATAN EMR

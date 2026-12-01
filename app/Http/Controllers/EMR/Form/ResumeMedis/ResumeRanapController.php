@@ -1795,6 +1795,258 @@ class ResumeRanapController extends Controller
         }
     }
 
+    // verif tingkat kesadaran
+    public function verifTingkatKesadaran()
+    {
+        // =========================================================
+        // 1. AMBIL SELURUH RESUME RAWAT INAP AKTIF
+        // =========================================================
+        $resumeRanapList = DB::table(self::TABLE)
+            ->where('status', 1)
+            ->orderBy('id', 'ASC')
+            ->get();
+
+        $hasilTidakSesuai = [];
+        $totalDiperiksa = 0;
+        $totalSesuai = 0;
+        $totalTidakSesuai = 0;
+
+        // Normalisasi teks untuk perbandingan
+        $normalize = function ($value) {
+            if ($value === null) {
+                return null;
+            }
+
+            $value = trim((string) $value);
+            $value = preg_replace('/\s+/', ' ', $value);
+
+            return mb_strtolower($value);
+        };
+
+        // =========================================================
+        // 2. LOOPING SELURUH RESUME RAWAT INAP
+        // =========================================================
+        foreach ($resumeRanapList as $resumeRanap) {
+
+            $totalDiperiksa++;
+
+            $kunjungan = $resumeRanap->kunjungan;
+
+            // -----------------------------------------------------
+            // 2A. DATA KUNJUNGAN UTAMA RAWAT INAP
+            // -----------------------------------------------------
+            $kunjunganUtama = DB::table('pendaftaran.kunjungan as pk')
+                ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+                ->where('pk.NOMOR', $kunjungan)
+                ->where('pk.STATUS', '!=', 0)
+                ->where('pp.STATUS', '!=', 0)
+                ->select(
+                    'pk.NOMOR as KUNJUNGAN',
+                    'pk.NOPEN',
+                    'pk.RUANGAN',
+                    'pp.NORM',
+                    'pp.TANGGAL as TANGGAL_PENDAFTARAN'
+                )
+                ->first();
+
+            // Kunjungan utama tidak ditemukan
+            if (!$kunjunganUtama) {
+                $totalTidakSesuai++;
+
+                $hasilTidakSesuai[] = [
+                    'id_resume' => $resumeRanap->id,
+                    'kunjungan' => $kunjungan,
+                    'norm' => null,
+                    'tanggal_ranap' => null,
+                    'kunjungan_poli_igd' => null,
+                    'ttv_id' => null,
+                    'tingkat_kesadaran_resume' => null,
+                    'tingkat_kesadaran_ttv' => null,
+                    'sesuai' => false,
+                    'alasan' => 'Kunjungan Rawat Inap tidak ditemukan',
+                    'pemeriksaan_fisik' => $resumeRanap->pemeriksaan_fisik,
+                ];
+
+                continue;
+            }
+
+
+            // -----------------------------------------------------
+            // 2B. CARI KUNJUNGAN POLI / IGD H-1
+            // -----------------------------------------------------
+            $kunjunganPoli = null;
+
+            if (!empty($kunjunganUtama->TANGGAL_PENDAFTARAN)) {
+
+                $tanggalUtama = Carbon::parse(
+                    $kunjunganUtama->TANGGAL_PENDAFTARAN
+                );
+
+                $tanggalAwal = $tanggalUtama->copy()->subDay();
+
+                $kunjunganPoli = DB::table('pendaftaran.kunjungan as pk')
+                    ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+                    ->join('master.ruangan as ru', 'ru.ID', '=', 'pk.RUANGAN')
+                    ->select('pk.*', 'pp.TANGGAL as TANGGAL_PENDAFTARAN')
+                    ->where('pp.NORM', $kunjunganUtama->NORM)
+                    ->where('pp.STATUS', '!=', 0)
+                    ->where('pk.STATUS', '!=', 0)
+                    ->whereIn('ru.JENIS_KUNJUNGAN', [1, 2])
+                    ->whereBetween('pp.TANGGAL', [
+                        $tanggalAwal->format('Y-m-d H:i:s'),
+                        $tanggalUtama->format('Y-m-d H:i:s'),
+                    ])
+                    ->orderBy('pp.TANGGAL', 'DESC')
+                    ->orderBy('pk.NOMOR', 'DESC')
+                    ->first();
+            }
+
+
+            // Kunjungan Poli / IGD tidak ditemukan
+            if (!$kunjunganPoli) {
+
+                $totalTidakSesuai++;
+
+                $hasilTidakSesuai[] = [
+                    'id_resume' => $resumeRanap->id,
+                    'kunjungan' => $kunjungan,
+                    'norm' => $kunjunganUtama->NORM,
+                    'tanggal_ranap' => $kunjunganUtama->TANGGAL_PENDAFTARAN,
+                    'kunjungan_poli_igd' => null,
+                    'ttv_id' => null,
+                    'tingkat_kesadaran_resume' => null,
+                    'tingkat_kesadaran_ttv' => null,
+                    'sesuai' => false,
+                    'alasan' => 'Kunjungan Poli / IGD H-1 tidak ditemukan',
+                    'pemeriksaan_fisik' => $resumeRanap->pemeriksaan_fisik,
+                ];
+
+                continue;
+            }
+
+
+            // -----------------------------------------------------
+            // 2C. AMBIL TTV PERTAMA (ID ASC, STATUS = 1)
+            // -----------------------------------------------------
+            $tandaVital = DB::table('medicalrecord.tanda_vital as ttv')
+                ->leftJoin('master.referensi as refKesadaran', function ($join) {
+                    $join->on(
+                        'ttv.TINGKAT_KESADARAN',
+                        '=',
+                        'refKesadaran.ID'
+                    )
+                        ->where('refKesadaran.JENIS', 179)
+                        ->where('refKesadaran.STATUS', 1);
+                })
+                ->select(
+                    'ttv.ID',
+                    'ttv.KUNJUNGAN',
+                    'ttv.TINGKAT_KESADARAN',
+                    'refKesadaran.DESKRIPSI as DESKRIPSI_TINGKAT_KESADARAN'
+                )
+                ->where('ttv.KUNJUNGAN', $kunjunganPoli->NOMOR)
+                ->where('ttv.STATUS', 1)
+                ->orderBy('ttv.ID', 'ASC')
+                ->first();
+
+
+            // -----------------------------------------------------
+            // 2D. EKSTRAK TINGKAT KESADARAN DARI RESUME
+            // -----------------------------------------------------
+            $tingkatKesadaranResume = null;
+
+            $pemeriksaanFisik = (string) (
+                $resumeRanap->pemeriksaan_fisik ?? ''
+            );
+
+            if (preg_match(
+                '/Tingkat\s*Kesadaran\s*:\s*(.*?)(?:\r?\n|$)/i',
+                $pemeriksaanFisik,
+                $matches
+            )) {
+                $tingkatKesadaranResume = trim($matches[1]);
+            }
+
+
+            // -----------------------------------------------------
+            // 2E. NILAI TINGKAT KESADARAN DARI TTV
+            // -----------------------------------------------------
+            $tingkatKesadaranTTV =
+                $tandaVital->DESKRIPSI_TINGKAT_KESADARAN ?? null;
+
+
+            // -----------------------------------------------------
+            // 2F. BANDINGKAN
+            // -----------------------------------------------------
+            $nilaiResume = $normalize($tingkatKesadaranResume);
+            $nilaiTTV = $normalize($tingkatKesadaranTTV);
+
+            $sesuai = (
+                $nilaiResume !== null &&
+                $nilaiTTV !== null &&
+                $nilaiResume === $nilaiTTV
+            );
+
+
+            // -----------------------------------------------------
+            // 2G. SIMPAN YANG TIDAK SESUAI SAJA
+            // -----------------------------------------------------
+            if ($sesuai) {
+
+                $totalSesuai++;
+
+            } else {
+
+                $totalTidakSesuai++;
+
+                $alasan = 'Tingkat Kesadaran tidak sesuai';
+
+                if (!$tingkatKesadaranResume) {
+                    $alasan = 'Tingkat Kesadaran tidak ditemukan pada Resume';
+                } elseif (!$tingkatKesadaranTTV) {
+                    $alasan = 'Tingkat Kesadaran TTV tidak ditemukan';
+                }
+
+                $hasilTidakSesuai[] = [
+                    'id_resume' => $resumeRanap->id,
+                    'kunjungan' => $kunjungan,
+                    'norm' => $kunjunganUtama->NORM,
+                    'tanggal_ranap' => $kunjunganUtama->TANGGAL_PENDAFTARAN,
+
+                    'kunjungan_poli_igd' => $kunjunganPoli->NOMOR,
+
+                    'ttv_id' => $tandaVital->ID ?? null,
+                    'tingkat_kesadaran_id_ttv' =>
+                        $tandaVital->TINGKAT_KESADARAN ?? null,
+
+                    'tingkat_kesadaran_resume' => $tingkatKesadaranResume,
+                    'tingkat_kesadaran_ttv' => $tingkatKesadaranTTV,
+
+                    'sesuai' => false,
+                    'alasan' => $alasan,
+
+                    'pemeriksaan_fisik' => $pemeriksaanFisik,
+                ];
+            }
+        }
+
+
+        // =========================================================
+        // 3. RESPONSE HASIL AUDIT
+        // =========================================================
+        return response()->json([
+            'success' => true,
+
+            'summary' => [
+                'total_resume_diperiksa' => $totalDiperiksa,
+                'total_sesuai' => $totalSesuai,
+                'total_tidak_sesuai' => $totalTidakSesuai,
+            ],
+
+            'data' => $hasilTidakSesuai,
+        ]);
+    }
+
     /**
      * ==========================================================
      * SIMPAN DATA / FINALISASI RESUME MEDIS

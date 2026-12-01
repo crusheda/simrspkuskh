@@ -354,24 +354,47 @@
         return hasil.trim();
     }
 
+    // function speakText(text) {
+    //     return new Promise(resolve => {
+    //         if (!window.speechSynthesis ||
+    //             !window.SpeechSynthesisUtterance) {
+    //             resolve();
+    //             return;
+    //         }
+
+    //         const utterance =
+    //             new SpeechSynthesisUtterance(text);
+
+    //         utterance.lang = 'id-ID';
+    //         utter.rate = 0.9;
+    //         utter.pitch = 1;
+    //         utter.volume = 1;
+
+    //         utter.onend = resolve;
+    //         utter.onerror = resolve;
+
+    //         window.speechSynthesis.speak(utterance);
+    //     });
+    // }
+
     function speakText(text) {
         return new Promise(resolve => {
+
             if (!window.speechSynthesis ||
                 !window.SpeechSynthesisUtterance) {
                 resolve();
                 return;
             }
 
-            const utterance =
-                new SpeechSynthesisUtterance(text);
+            const utterance = new SpeechSynthesisUtterance(text);
 
             utterance.lang = 'id-ID';
             utter.rate = 0.9;
             utter.pitch = 1;
             utter.volume = 1;
 
-            utter.onend = resolve;
-            utter.onerror = resolve;
+            utterance.onend = () => resolve();
+            utterance.onerror = () => resolve();
 
             window.speechSynthesis.speak(utterance);
         });
