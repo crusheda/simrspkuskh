@@ -1592,7 +1592,13 @@ class BerkasKlaimController extends Controller
 
                     if ($ttdKunjungan) {
                         $signaturePath = (string) ($ttdKunjungan->signature_path ?? '');
-                        $bolehDipakai = $allowAnyVisitSignature || Str::startsWith($signaturePath, 'signatures/pegawai'); // signatures/pegawai
+
+                        // $bolehDipakai = $allowAnyVisitSignature || Str::startsWith($signaturePath, 'signatures'); // signatures/pegawai
+                        if ($doctorNip == '2101341' || $doctorNip == '2505550') { // DOKTER KFR / REHAB
+                            $bolehDipakai = $allowAnyVisitSignature || Str::startsWith($signaturePath, 'signatures/pegawai'); // signatures/pegawai
+                        } else {
+                            $bolehDipakai = $allowAnyVisitSignature || Str::startsWith($signaturePath, 'signatures'); // signatures/pegawai
+                        }
 
                         if ($bolehDipakai && $signaturePath !== '') {
                             $candidate = storage_path('app/public/' . $signaturePath);

@@ -31,6 +31,7 @@ class ResumeRajalController extends Controller
         return DB::table('simrspku_klaim.tanda_tangan')
             ->where('kunjungan', $kunjungan)
             ->where('signature_path', 'LIKE', 'signatures/ttd_%')
+            ->orWhere('signature_path', 'LIKE', 'signatures/pegawai/ttd_%')
             ->whereNull('deleted_at')
             ->orderByDesc('id')
             ->first();
@@ -346,13 +347,13 @@ class ResumeRajalController extends Controller
         $timestamp = time();
 
         $filename = "ttd_{$timestamp}.png";
-        $path = "signatures/{$filename}";
+        $path = "signatures/pegawai/{$filename}";
 
         // Menghindari nama file bentrok
         while ($disk->exists($path)) {
             $timestamp++;
             $filename = "ttd_{$timestamp}.png";
-            $path = "signatures/{$filename}";
+            $path = "signatures/pegawai/{$filename}";
         }
 
         $saved = $disk->put($path, $binary);
