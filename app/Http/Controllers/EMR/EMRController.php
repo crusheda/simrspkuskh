@@ -1409,7 +1409,9 @@ class EMRController extends Controller
                 ->select(
                     'pk.*',
                     'pp.NORM','pp.TANGGAL AS TGLDAFTAR',
-                    'ar.POS AS POS_ANTRIAN','ar.NOMOR AS NOMOR_ANTRIAN','ar.JENIS AS JENIS_ANTRIAN',
+                    'ar.POS AS POS_ANTRIAN',
+                    'ar.NOMOR AS NOMOR_ANTRIAN',
+                    'ar.JENIS AS JENIS_ANTRIAN',
                     'ru.ID AS IDRUANGAN',
                     'ru.DESKRIPSI AS NAMARUANGAN',
                     'rk.KAMAR AS NAMAKAMAR',
@@ -1418,8 +1420,6 @@ class EMRController extends Controller
                     'pj.JENIS AS JENISPENJAMIN',
                     'ref.REF_ID AS REFJENISPENJAMIN',
                     'ref.DESKRIPSI AS NAMAPENJAMIN',
-                    // DB::raw('kjs.noSEP AS NOSEP'),
-                    // DB::raw('kjs.tglSEP AS TGLSEP'),
                     'ps.TANGGAL_LAHIR AS TGLLAHIRPASIEN',
                     DB::raw('master.getNamaLengkap(ps.NORM) AS NAMAPASIEN'),
                     DB::raw('master.getCariUmur(pp.TANGGAL, ps.TANGGAL_LAHIR) AS UMURPASIEN'),
@@ -1448,6 +1448,8 @@ class EMRController extends Controller
                 ->leftJoin('pendaftaran.antrian_ruangan AS ar', function($join){
                     $join->on('ar.REF','=','pp.NOMOR')
                         ->where('ar.NOMOR', '!=', 0)
+                        ->where('ar.STATUS', '!=', 0)
+                        ->where('ar.POS', '!=', '')
                         ->where('ar.JENIS', 1); // RAWAT JALAN
                 })
                 ->join('master.referensi AS ref', function($join){
@@ -1455,7 +1457,6 @@ class EMRController extends Controller
                         ->where('ref.STATUS', 1)
                         ->where('ref.JENIS', 10);
                 })
-                // ->leftJoin('medicalrecord.perencanaan_rawat_inap AS pri','pri.KUNJUNGAN','=','pk.NOMOR')
                 ->leftJoin('pembayaran.tagihan_pendaftaran AS tp','tp.PENDAFTARAN','=','pk.NOPEN')
                 ->leftJoin('bpjs.kunjungan AS kjs', function($join){
                     $join->on('kjs.noSEP','=','pj.NOMOR')
@@ -1477,36 +1478,6 @@ class EMRController extends Controller
                             ->where('rk.STATUS', 1);
                 })
                 ->leftJoin('master.dokter AS dr','dr.ID','=','pk.DPJP')
-                // KHUSUS $penjamin = 2 / BPJS
-                // ->when($penjamin == 2, function ($query) {
-                //     $query->leftJoin('bpjs.kunjungan AS kjs','kjs.noSEP','=','pj.NOMOR');
-                // })
-
-                // ->where(function ($query) use ($tgls,$tgle) {
-                //     $query->whereRaw("LEFT(pk.MASUK, 10) BETWEEN ? AND ?", [$tgls, $tgle]);
-                // })
-
-                // ->where(function ($query) use ($tgls, $tgle, $rawat, $status) {
-                //     if ($rawat === 3 && $status === 1) {
-                //         // Rawat Inap yang masih berlangsung
-                //         // Tetap tampil meskipun MASUK lebih awal dari tanggal filter.
-                //         $query->whereNull('pk.KELUAR')
-                //             ->whereDate('pk.MASUK', '<=', $tgle);
-                //     } elseif ($status === 2) {
-                //         // Kunjungan selesai, untuk Rawat Inap maupun perawatan lainnya.
-                //         // Tampilkan jika masa kunjungan beririsan dengan rentang filter.
-                //         $query->whereNotNull('pk.KELUAR')
-                //             ->whereDate('pk.MASUK', '<=', $tgle)
-                //             ->whereDate('pk.KELUAR', '>=', $tgls);
-                //     } else {
-                //         // Perilaku tanggal untuk kondisi lainnya tetap berdasarkan MASUK.
-                //         $query->whereRaw(
-                //             "LEFT(pk.MASUK, 10) BETWEEN ? AND ?",
-                //             [$tgls, $tgle]
-                //         );
-                //     }
-                // })
-
                 ->where(function ($query) use ($tgls, $tgle, $rawat, $status) {
                     if ($status === 2) {
                         // Kunjungan selesai: masa kunjungan beririsan dengan rentang filter.
@@ -1560,10 +1531,6 @@ class EMRController extends Controller
                         );
                     }
                 })
-                // ->where('pj.JENIS', 2) // PENJAMIN BPJS ONLY
-                // ->where('pk.BARU', 1) // KUNJUNGAN PERTAMA
-                // ->where('ru.STATUS', 1) // STATUS RUANGAN AKTIF
-                // ->where('jk.STATUS', 1) // STATUS RENCANA KONTROL AKTIF
 
                 // FILTER JENIS PERAWATAN
                 ->when(in_array($rawat, [1, 2, 3, 4]), function ($query) use ($rawat) {
@@ -3972,6 +3939,7 @@ class EMRController extends Controller
                     DB::raw('master.getNamaLengkapPegawai(dok.NIP) AS NAMADOKTER')
                 )
                 ->where('dok.STATUS', 1)
+                ->distinct()
                 ->get();
 
         $riwayat_alergi = DB::table('master.referensi')
