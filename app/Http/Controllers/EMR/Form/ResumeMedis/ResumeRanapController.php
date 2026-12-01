@@ -2009,7 +2009,7 @@ class ResumeRanapController extends Controller
 
                 $hasilTidakSesuai[] = [
                     'id_resume' => $resumeRanap->id,
-                    'kunjungan' => $kunjungan,
+                    'kunjungan' => (string)$kunjungan,
                     'norm' => $kunjunganUtama->NORM,
                     'tanggal_ranap' => $kunjunganUtama->TANGGAL_PENDAFTARAN,
 
