@@ -164,7 +164,7 @@
         <div class="col-md-3">
             <div class="form-check">
                 <input class="form-check-input" type="radio" name="tl" id="tl_mrs" value="1">
-                <label class="form-check-label">
+                <label class="form-check-label" for="tl_mrs">
                     MRS
                 </label>
             </div>
@@ -172,7 +172,7 @@
         <div class="col-md-3">
             <div class="form-check">
                 <input class="form-check-input" type="radio" name="tl" id="tl_pulang" value="2" checked>
-                <label class="form-check-label">
+                <label class="form-check-label" for="tl_pulang">
                     Pulang
                 </label>
             </div>
@@ -250,8 +250,8 @@
             </div>
         </div>
     </div>
+    <hr>
     <div class="row">
-        <hr>
         <div class="col-md-3">
             <label class="form-label fw-bold">Dirujuk Ke</label>
         </div>
@@ -260,7 +260,7 @@
                 <div class="col-md-4 mb-3">
                     <div class="form-check">
                         <input class="form-check-input" type="radio" name="rujuk" id="rujuk_gizi" value="1">
-                        <label class="form-check-label">
+                        <label class="form-check-label" for="rujuk_gizi">
                             Ahli Gizi
                         </label>
                     </div>
@@ -268,7 +268,7 @@
                 <div class="col-md-4 mb-3">
                     <div class="form-check">
                         <input class="form-check-input" type="radio" name="rujuk" id="rujuk_rehab" value="2">
-                        <label class="form-check-label">
+                        <label class="form-check-label" for="rujuk_rehab">
                             Rehabilitasi Medik
                         </label>
                     </div>
@@ -276,7 +276,7 @@
                 <div class="col-md-4 mb-3">
                     <div class="form-check">
                         <input class="form-check-input" type="radio" name="rujuk" id="rujuk_sp" value="3">
-                        <label class="form-check-label">
+                        <label class="form-check-label" for="rujuk_sp">
                             Klinik Spesialis
                         </label>
                     </div>
@@ -284,7 +284,7 @@
                 <div class="col-md-4 mb-3">
                     <div class="form-check">
                         <input class="form-check-input" type="radio" name="rujuk" id="rujuk_lain" value="4">
-                        <label class="form-check-label">
+                        <label class="form-check-label" for="rujuk_lain">
                             Lainnya
                         </label>
                     </div>

@@ -1238,6 +1238,10 @@
                 return;
             }
 
+            // ======================================================
+            // STATUS FINAL
+            // ======================================================
+
             if (isFinal) {
 
                 patientSignatureStatus.className =
@@ -1250,14 +1254,19 @@
 
                 patientSignatureStatus.classList.remove('d-none');
 
-                patientSignatureEditor.classList.add('d-none');
-                patientSignatureUpdateAction.classList.add('d-none');
+                patientSignatureEditor?.classList.add('d-none');
+                patientSignatureUpdateAction?.classList.add('d-none');
 
                 return;
             }
 
+            // ======================================================
+            // STATUS BELUM FINAL
+            // ======================================================
+
             if (patientSignatureExists) {
 
+                // TTE sudah tersimpan
                 patientSignatureStatus.className =
                     'resume-ranap-patient-signature-status alert alert-success';
 
@@ -1266,25 +1275,42 @@
                     Tanda tangan pasien/keluarga telah tersimpan.
                 `;
 
+                // Tampilkan signature yang tersimpan
+                patientSignatureSaved?.classList.remove('d-none');
+
+                // Canvas tetap disembunyikan sampai user memilih Perbarui TTE
+                patientSignatureEditor?.classList.add('d-none');
+
+                // Tombol perbarui TTE ditampilkan
+                patientSignatureUpdateAction?.classList.remove('d-none');
+
             } else {
 
-                if (isFinal) {
-                    patientSignatureStatus.className =
-                        'resume-ranap-patient-signature-status alert alert-danger';
+                // ==================================================
+                // TTE BELUM TERSEDIA
+                // ==================================================
 
-                    patientSignatureStatus.innerHTML = `
-                        <i class="ph-duotone ph-warning me-1"></i>
-                        Tanda tangan Pasien/Keluarga belum tersedia. Mohon lengkapi tanda tangan terlebih dahulu untuk melengkapi Resume Medis.
-                    `;
-                } else {
-                    patientSignatureStatus.className =
-                        'resume-ranap-patient-signature-status alert alert-warning';
+                patientSignatureStatus.className =
+                    'resume-ranap-patient-signature-status alert alert-warning';
 
-                    patientSignatureStatus.innerHTML = `
-                        <i class="ph-duotone ph-info me-1"></i>
-                        Resume Medis Rawat Inap memerlukan Tanda tangan Pasien/Keluarga.
-                    `;
-                }
+                patientSignatureStatus.innerHTML = `
+                    <i class="ph-duotone ph-info me-1"></i>
+                    Resume Medis Rawat Inap memerlukan Tanda tangan Pasien/Keluarga.
+                `;
+
+                // Pastikan panel signature tersimpan disembunyikan
+                patientSignatureSaved?.classList.add('d-none');
+
+                // INI BAGIAN PENTING:
+                // Canvas harus dikembalikan setelah Batal Final
+                patientSignatureEditor?.classList.remove('d-none');
+
+                patientSignatureUpdateAction?.classList.add('d-none');
+
+                // Pastikan canvas memiliki ukuran yang benar
+                requestAnimationFrame(() => {
+                    resizePatientSignatureCanvas();
+                });
             }
 
             patientSignatureStatus.classList.remove('d-none');

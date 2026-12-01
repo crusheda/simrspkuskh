@@ -4,6 +4,9 @@ namespace App\Http\Controllers\EMR\Form\ResumeMedis;
 
 use App\Http\Controllers\Controller;
 use App\Services\LibreOfficeService;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
+use chillerlan\QRCode\Output\QRGdImagePNG;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
@@ -2093,6 +2096,7 @@ class ResumeRanapController extends Controller
     public function printPreview($kunjungan, bool $returnPath = false)
     {
         $temporaryWord = null;
+        $temporaryQr = null;
 
         try {
             /*
@@ -2243,16 +2247,26 @@ class ResumeRanapController extends Controller
             | AMBIL TANDA TANGAN PASIEN / KELUARGA
             |--------------------------------------------------------------------------
             */
-
             $ttdPasien = DB::table('simrspku_klaim.tanda_tangan')
                 ->where('kunjungan', $kunjungan)
+                ->where('signature_path', 'LIKE', 'signatures/pasien/%')
                 ->whereNull('deleted_at')
                 ->orderByDesc('id')
                 ->first();
 
             $ttdPasienPath = $ttdPasien->signature_path ?? null;
 
-            $namaPihak = $ttdPasien->nama_pihak ?? '';
+            $getNamaKeluargaPasien = DB::table('master.keluarga_pasien')
+                ->where('NORM', $kunjunganUtama->NORM)
+                ->orderByDesc('id')
+                ->first();
+
+            $namaPihak = trim(
+                $ttdPasien->nama_pihak
+                    ?? $getNamaKeluargaPasien->NAMA
+                    ?? $kunjunganUtama->NAMALENGKAP
+                    ?? ''
+            );
 
             /*
             |--------------------------------------------------------------------------
@@ -2861,55 +2875,99 @@ class ResumeRanapController extends Controller
 
             /*
             |--------------------------------------------------------------------------
-            | 14. MASUKKAN GAMBAR TANDA TANGAN PASIEN / KELUARGA
+            | 14. MASUKKAN TANDA TANGAN PASIEN / KELUARGA
             |--------------------------------------------------------------------------
+            |
+            | Jika tanda tangan tersedia:
+            |   Gunakan gambar tanda tangan asli.
+            |
+            | Jika tanda tangan belum tersedia:
+            |   Generate QR Code berisi nama pihak.
+            |
             */
+
+            $disk = Storage::disk('public');
+
             if (
                 $ttdPasienPath &&
-                Storage::disk('public')->exists($ttdPasienPath)
+                $disk->exists($ttdPasienPath)
             ) {
+                /*
+                |--------------------------------------------------------------------------
+                | A. TANDA TANGAN ASLI
+                |--------------------------------------------------------------------------
+                */
 
-                $imagePath = Storage::disk('public')->path(
-                    $ttdPasienPath
-                );
+                $imagePath = $disk->path($ttdPasienPath);
 
-                [$originalWidth, $originalHeight] = getimagesize(
-                    $imagePath
-                );
+                $imageInfo = @getimagesize($imagePath);
 
-                if ($originalWidth > 0) {
+                if ($imageInfo && $imageInfo[0] > 0 && $imageInfo[1] > 0) {
+
                     $targetWidth = 60;
 
                     $targetHeight = $targetWidth
-                        * ($originalHeight / $originalWidth);
+                        * ($imageInfo[1] / $imageInfo[0]);
 
                     $templateProcessor->setImageValue(
                         'TTD_PASIEN',
                         [
-                            'path' => $imagePath,
-                            'width' => $targetWidth,
+                            'path'   => $imagePath,
+                            'width'  => $targetWidth,
                             'height' => $targetHeight,
                         ]
                     );
+
                 } else {
                     $templateProcessor->setValue('TTD_PASIEN', '');
                 }
 
-                // self::setImgWord(
-                //     $templateProcessor,
-                //     'TTD_PASIEN',
-                //     $imagePath,
-                //     130
-                // );
-
             } else {
 
-                // Jika TTE pasien belum tersedia,
-                // placeholder gambar dikosongkan.
-                $templateProcessor->setValue(
-                    'TTD_PASIEN',
-                    ''
-                );
+                /*
+                |--------------------------------------------------------------------------
+                | B. QR CODE NAMA PASIEN / KELUARGA
+                |--------------------------------------------------------------------------
+                */
+                if ($namaPihak !== '') {
+
+                    $temporaryQr = $outputDir
+                        . DIRECTORY_SEPARATOR
+                        . 'qr_ttd_pasien_' . uniqid() . '.png';
+
+                    $options = new QROptions([
+                        'outputInterface' => QRGdImagePNG::class,
+                        'outputBase64'    => false,
+                        'scale'            => 8,
+                        'quietzoneSize'    => 4,
+                    ]);
+
+                    $qrCode = new QRCode($options);
+
+                    // Generate QR Code berisi nama pasien / keluarga
+                    $qrImage = $qrCode->render($namaPihak);
+
+                    // Simpan file PNG secara fisik
+                    File::put($temporaryQr, $qrImage);
+
+                    if (File::exists($temporaryQr)) {
+
+                        $templateProcessor->setImageValue(
+                            'TTD_PASIEN',
+                            [
+                                'path'   => $temporaryQr,
+                                'width'  => 60,
+                                'height' => 60,
+                            ]
+                        );
+
+                    } else {
+                        $templateProcessor->setValue('TTD_PASIEN', '');
+                    }
+
+                } else {
+                    $templateProcessor->setValue('TTD_PASIEN', '');
+                }
             }
 
             /*
@@ -2963,9 +3021,18 @@ class ResumeRanapController extends Controller
             | 16. HAPUS DOCX TEMPORARY
             |--------------------------------------------------------------------------
             */
-
             if (File::exists($temporaryWord)) {
                 File::delete($temporaryWord);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | CLEANUP QR TEMPORARY
+            |--------------------------------------------------------------------------
+            */
+            if ($temporaryQr && File::exists($temporaryQr)) {
+                File::delete($temporaryQr);
+                $temporaryQr = null;
             }
 
             /*
@@ -2986,6 +3053,17 @@ class ResumeRanapController extends Controller
             ]);
         } catch (\Throwable $e) {
 
+            // Bersihkan QR temporary jika terjadi error
+            if ($temporaryQr && File::exists($temporaryQr)) {
+                try {
+                    File::delete($temporaryQr);
+                } catch (\Throwable $cleanupError) {
+                    Log::warning('Gagal menghapus QR temporary Resume Ranap', [
+                        'file' => $temporaryQr,
+                        'message' => $cleanupError->getMessage(),
+                    ]);
+                }
+            }
             Log::error('Print Preview Resume Ranap Exception', [
                 'kunjungan' => $kunjungan,
                 'message'   => $e->getMessage(),
