@@ -463,9 +463,9 @@ class ApiSmartKlaimController extends Controller
                     ->where('pk.STATUS', 2) // KUNJUNGAN SELESAI
                     ->where('pk.KELUAR', '!=', null)
                     ->orderBy('pk.MASUK','DESC')
+                    ->distinct()
                     ->get();
-        // print_r($show);
-        // die();
+
         $data = [
             'show' => $show,
             'time' => $time,
