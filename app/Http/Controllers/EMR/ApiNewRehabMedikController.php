@@ -2138,7 +2138,7 @@ class ApiNewRehabMedikController extends Controller
             'group' => $GROUP,
             'queue' => $QUEUE,
 
-            'kelu' => $keluhanUtama,
+            'kelu' => $keluhanUtama->DESKRIPSI ?? null,
 
             // Muat kembali data TTV dan nutrisi.
             'ttv' => $this->ambilTTVProgramTerapi($KUNJUNGAN),

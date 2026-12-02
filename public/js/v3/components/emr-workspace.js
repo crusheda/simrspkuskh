@@ -29,6 +29,43 @@
 
     window.__SIRMED_EMR_WORKSPACE_BOOTSTRAP__ = true;
 
+    // =========================================================
+    // GLOBAL: MENCEGAH SCROLL MOUSE PADA INPUT TYPE NUMBER
+    // - Ketik angka tetap diperbolehkan.
+    // - Tombol spinner atas/bawah tetap berfungsi.
+    // - Scroll mouse tidak mengubah nilai input.
+    // =========================================================
+    window.SIRMEDNumberInput = window.SIRMEDNumberInput || {
+
+        init(targetDocument = document) {
+
+            if (!targetDocument || targetDocument.__sirmedNumberScrollInitialized) {
+                return;
+            }
+
+            targetDocument.__sirmedNumberScrollInitialized = true;
+
+            targetDocument.addEventListener('wheel', function (event) {
+
+                const input = event.target.closest('input[type="number"]');
+
+                if (!input) {
+                    return;
+                }
+
+                // Jangan mengubah nilai ketika mouse berada di input number.
+                // preventDefault hanya membatalkan aksi scroll pada input.
+                event.preventDefault();
+
+            }, {
+                passive: false,
+                capture: true
+            });
+
+        }
+
+    };
+
     // State hanya hidup selama dokumen browser ini berjalan.
     // Tidak menggunakan localStorage maupun sessionStorage.
     const workspaceState =
@@ -1539,6 +1576,19 @@
 
                 loading.hidden = true;
 
+                // Terapkan proteksi scroll pada seluruh input number
+                // di dalam halaman detail pasien (iframe).
+                try {
+                    window.SIRMEDNumberInput.init(
+                        frame.contentDocument
+                    );
+                } catch (error) {
+                    console.warn(
+                        '[EMRWorkspace] Gagal memasang proteksi scroll input number:',
+                        error
+                    );
+                }
+
                 // =================================================
                 // SINKRONISASI DATA PASIEN DARI IFRAME
                 // =================================================
@@ -2344,6 +2394,8 @@
     /* =========================================================
        INISIALISASI
     ========================================================= */
+    // Terapkan pada dokumen utama.
+    window.SIRMEDNumberInput.init(document);
 
     // Inisialisasi awal, termasuk ketika script dimuat di halaman lain.
     if (document.readyState === 'loading') {

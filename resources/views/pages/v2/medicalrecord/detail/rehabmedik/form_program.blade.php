@@ -32,7 +32,7 @@
             <div class="card-body p-3">
                 <div class="row">
                     <input type="text" class="form-control" id="kode_program_terapi" hidden>
-                    <div class="col-md-6">
+                    <div class="col-md-5">
                         <div class="form-group mb-3">
                             <div class="d-flex align-items-center gap-2 mb-2">
                                 <span class="cppt-section-number">1.</span>
@@ -84,7 +84,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-7">
                         <div class="form-group mb-3">
                             <div class="d-flex align-items-center gap-2 mb-2">
                                 <span class="cppt-section-number">2.</span>
@@ -111,27 +111,28 @@
                                                 </div>
                                             </div>
                                         </div>
-            
+
                                         {{-- ==========================================================
                                             KOLOM KIRI
                                         =========================================================== --}}
-                                        <div class="col-md-6" id="ttv_kiri">
-            
+                                        <div class="col-md-7" id="ttv_kiri">
+
                                             {{-- GCS --}}
                                             <div class="form-group mb-3">
                                                 <label class="form-label">
                                                     GCS (<i>Glasgow Coma Scale</i>)
                                                 </label>
-                                                <div class="d-flex align-items-center column-gap-3 row-gap-3 flex-wrap">
-            
+                                                {{-- <div class="d-flex align-items-center column-gap-3 row-gap-3 flex-wrap"> --}}
+                                                <div class="align-items-center">
+
                                                     {{-- EYE --}}
-                                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                                        <label class="form-check-label">
-                                                            Eye
+                                                    <div class="d-flex align-items-center gap-2 flex-shrink-0 mb-2">
+                                                        <label class="form-check-label flex-shrink-0">
+                                                            Eye (1-4)
                                                         </label>
                                                         <input
                                                             type="number"
-                                                            class="form-control form-control-sm"
+                                                            class="form-control form-control-sm w-100"
                                                             name="gcs_e"
                                                             min="1"
                                                             max="4"
@@ -139,15 +140,15 @@
                                                             placeholder=""
                                                         >
                                                     </div>
-            
+
                                                     {{-- VERBAL --}}
-                                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                                        <label class="form-check-label">
-                                                            Verbal
+                                                    <div class="d-flex align-items-center gap-2 flex-shrink-0 mb-2">
+                                                        <label class="form-check-label flex-shrink-0">
+                                                            Verbal (1-5)
                                                         </label>
                                                         <input
                                                             type="number"
-                                                            class="form-control form-control-sm"
+                                                            class="form-control form-control-sm w-100"
                                                             name="gcs_v"
                                                             min="1"
                                                             max="5"
@@ -155,15 +156,15 @@
                                                             placeholder=""
                                                         >
                                                     </div>
-            
+
                                                     {{-- MOTOR --}}
-                                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                                        <label class="form-check-label">
-                                                            Move
+                                                    <div class="d-flex align-items-center gap-2 flex-shrink-0 mb-2">
+                                                        <label class="form-check-label flex-shrink-0">
+                                                            Move (1-6)
                                                         </label>
                                                         <input
                                                             type="number"
-                                                            class="form-control form-control-sm"
+                                                            class="form-control form-control-sm w-100"
                                                             name="gcs_m"
                                                             min="1"
                                                             max="6"
@@ -171,24 +172,24 @@
                                                             placeholder=""
                                                         >
                                                     </div>
-            
+
                                                     {{-- TOTAL --}}
-                                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                                        <label class="form-check-label">
+                                                    <div class="d-flex align-items-center gap-2 flex-shrink-0 mb-2">
+                                                        <label class="form-check-label flex-shrink-0 text-danger">
                                                             Total
                                                         </label>
                                                         <input
                                                             type="number"
-                                                            class="form-control form-control-sm"
+                                                            class="form-control form-control-sm w-100"
                                                             name="gcs_t"
                                                             style="width: 100px;"
-                                                            placeholder=""
+                                                            placeholder="[Otomatis Terisi]"
                                                             readonly
                                                         >
                                                     </div>
                                                 </div>
                                             </div>
-            
+
                                             {{-- TEKANAN DARAH --}}
                                             <div class="form-group mb-3">
                                                 <label class="form-label">
@@ -213,7 +214,7 @@
                                                     </div>
                                                 </div>
                                             </div>
-            
+
                                             {{-- FREKUENSI NADI --}}
                                             <div class="form-group mb-3" id="frekuensi_nadi">
                                                 <label class="form-label">
@@ -236,42 +237,44 @@
                                                             class="form-check-input single-checkbox"
                                                             type="checkbox"
                                                             name="nadi_cb"
+                                                            id="nadi_cb_reguler"
                                                             value="1"
                                                             checked
                                                         >
-                                                        <label class="form-check-label">
+                                                        <label class="form-check-label" for="nadi_cb_reguler">
                                                             Reguler
                                                         </label>
                                                     </div>
-            
+
                                                     {{-- IREGULER --}}
                                                     <div class="form-check m-0">
                                                         <input
                                                             class="form-check-input single-checkbox"
                                                             type="checkbox"
                                                             name="nadi_cb"
+                                                            id="nadi_cb_ireguler"
                                                             value="2"
                                                         >
-                                                        <label class="form-check-label">
+                                                        <label class="form-check-label" for="nadi_cb_ireguler">
                                                             Ireguler
                                                         </label>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
-            
+
                                         {{-- ==========================================================
                                             KOLOM KANAN
                                         =========================================================== --}}
-                                        <div class="col-md-6" id="ttv_kanan">
+                                        <div class="col-md-5" id="ttv_kanan">
                                             <div id="posisi_nadi_neonatus"></div>
-            
+
                                             {{-- FREKUENSI NAFAS --}}
                                             <div class="form-group mb-3">
                                                 <label class="form-label">
                                                     Frekuensi Nafas
                                                 </label>
-            
+
                                                 <div class="input-group flex-grow-1 mb-3">
                                                     <input
                                                         type="number"
@@ -282,43 +285,45 @@
                                                         X/menit
                                                     </span>
                                                 </div>
-            
+
                                                 <div class="d-flex align-items-center gap-3">
-            
+
                                                     {{-- SIMETRIS --}}
                                                     <div class="form-check m-0">
                                                         <input
                                                             class="form-check-input single-checkbox"
                                                             type="checkbox"
                                                             name="nafas_cb"
+                                                            id="nafas_cb_simetris"
                                                             value="1"
                                                             checked
                                                         >
-                                                        <label class="form-check-label">
+                                                        <label class="form-check-label" for="nafas_cb_simetris">
                                                             Simetris
                                                         </label>
                                                     </div>
-            
+
                                                     {{-- ASIMETRIS --}}
                                                     <div class="form-check m-0">
                                                         <input
                                                             class="form-check-input single-checkbox"
                                                             type="checkbox"
                                                             name="nafas_cb"
+                                                            id="nafas_cb_asimetris"
                                                             value="2"
                                                         >
-                                                        <label class="form-check-label">
+                                                        <label class="form-check-label" for="nafas_cb_asimetris">
                                                             Asimetris
                                                         </label>
                                                     </div>
                                                 </div>
                                             </div>
-            
+
                                             {{-- SUHU + SPO2 --}}
                                             <div class="row">
-            
+
                                                 {{-- SUHU --}}
-                                                <div class="col-md-6">
+                                                <div class="col-md-12">
                                                     <div class="form-group mb-3">
                                                         <label class="form-label">
                                                             Suhu
@@ -331,9 +336,9 @@
                                                         </div>
                                                     </div>
                                                 </div>
-            
+
                                                 {{-- SPO2 --}}
-                                                <div class="col-md-6">
+                                                <div class="col-md-12">
                                                     <div class="form-group mb-3">
                                                         <label class="form-label">
                                                             SpO2
@@ -347,12 +352,12 @@
                                                     </div>
                                                 </div>
                                             </div>
-            
+
                                             {{-- BB + TB --}}
                                             <div class="row">
-            
+
                                                 {{-- BB --}}
-                                                <div class="col-md-6">
+                                                <div class="col-md-12">
                                                     <div class="form-group mb-3">
                                                         <label class="form-label">
                                                             BB
@@ -367,9 +372,9 @@
                                                         </div>
                                                     </div>
                                                 </div>
-            
+
                                                 {{-- TB --}}
-                                                <div class="col-md-6">
+                                                <div class="col-md-12">
                                                     <div class="form-group mb-3">
                                                         <label class="form-label">
                                                             TB
@@ -385,7 +390,7 @@
                                                     </div>
                                                 </div>
                                             </div>
-            
+
                                             {{-- IMT --}}
                                             <div class="form-group mt-2">
                                                 <input
@@ -408,7 +413,7 @@
                                 </div>
                                 <div class="col-md-12 mb-2">
                                     <label class="form-label">Pemeriksaan Fisik</label>
-                                    <textarea id="cppt_o_t" rows="15" class="form-control" placeholder="..."></textarea>
+                                    <textarea id="cppt_o_t" rows="11" class="form-control" placeholder="..."></textarea>
                                 </div>
                             </div>
                         </div>
@@ -703,6 +708,29 @@
                     ['bb', 'tb'].includes(this.name)
                 ) {
                     hitungIMT();
+                }
+            }
+        );
+
+    // ==========================================================
+    // SINGLE CHECKBOX TTV
+    // nadi_cb dan nafas_cb berperilaku seperti radio,
+    // tetapi tetap bisa dikosongkan dengan klik ulang.
+    // ==========================================================
+    $(document)
+        .off('change.singleCheckboxTTV', '#ttv_objective .single-checkbox')
+        .on(
+            'change.singleCheckboxTTV',
+            '#ttv_objective .single-checkbox',
+            function () {
+
+                // Jika checkbox dicentang
+                if (this.checked) {
+
+                    // Lepas pilihan lain dengan name yang sama
+                    $(`#ttv_objective .single-checkbox[name="${this.name}"]`)
+                        .not(this)
+                        .prop('checked', false);
                 }
             }
         );
@@ -1722,6 +1750,8 @@
 
     function kosongiFormProgramTerapi() {
         $('#kode_program_terapi').val('');
+
+        $('#kelu').val('');
 
         // Bersihkan CPPT.
         $('#cppt_s_t').val('');
