@@ -1524,50 +1524,220 @@
             setModeCPPT('BIASA');
         }
 
-        function showICare() {
-            const btn = $('#btn-icare');
-            $.ajax({
-                url: `/api/emr/bpjs/icare/${rm}`,
-                type: 'GET',
-                beforeSend: function () {
-                    btn.addClass('disabled')
-                        .find('i')
-                        .removeClass('fa-clipboard-list')
-                        .addClass('fa-sync fa-spin');
-                },
-                success: function(res) {
-                    if (res.status) {
-                        $('#show-icare').empty().append(`<iframe
-                                                            src="${res.url}"
-                                                            width="100%"
-                                                            height="800"
-                                                            frameborder="0">
-                                                        </iframe>`);
-                        $('#show-id-icare').empty().html('NO BPJS PESERTA : <b class="text-success">'+res.no_kartu+'</b>' ?? '');
-                        $('#modalICare').modal('show');
-                    } else {
-                        Swal.fire(
-                            'Gagal',
-                            res.message ?? 'Terjadi kegagalan saat menampilkan data pasien',
-                            'error'
-                        );
-                    }
+        // function showICare() {
+        //     const btn = $('#btn-icare');
+        //     $.ajax({
+        //         url: `/api/emr/bpjs/icare/${rm}`,
+        //         type: 'GET',
+        //         beforeSend: function () {
+        //             btn.addClass('disabled')
+        //                 .find('i')
+        //                 .removeClass('fa-clipboard-list')
+        //                 .addClass('fa-sync fa-spin');
+        //         },
+        //         success: function(res) {
+        //             if (res.status) {
+        //                 $('#show-icare').empty().append(`<iframe
+        //                                                     src="${res.url}"
+        //                                                     width="100%"
+        //                                                     height="800"
+        //                                                     frameborder="0">
+        //                                                 </iframe>`);
+        //                 $('#show-id-icare').empty().html('NO BPJS PESERTA : <b class="text-success">'+res.no_kartu+'</b>' ?? '');
+        //                 $('#modalICare').modal('show');
+        //             } else {
+        //                 Swal.fire(
+        //                     'Gagal',
+        //                     res.message ?? 'Terjadi kegagalan saat menampilkan data pasien',
+        //                     'error'
+        //                 );
+        //             }
 
-                }, error: function (xhr) {
-                    Swal.fire(
-                        'Gagal',
-                        xhr.responseJSON?.message ?? 'Terjadi kesalahan saat memproses data',
-                        'error'
-                    );
-                },
-                complete: function () {
-                    // always reset button (baik success maupun error)
-                    btn.removeClass('disabled')
-                        .find('i')
-                        .removeClass('fa-sync fa-spin')
-                        .addClass('fa-clipboard-list');
+        //         }, error: function (xhr) {
+        //             Swal.fire(
+        //                 'Gagal',
+        //                 xhr.responseJSON?.message ?? 'Terjadi kesalahan saat memproses data',
+        //                 'error'
+        //             );
+        //         },
+        //         complete: function () {
+        //             // always reset button (baik success maupun error)
+        //             btn.removeClass('disabled')
+        //                 .find('i')
+        //                 .removeClass('fa-sync fa-spin')
+        //                 .addClass('fa-clipboard-list');
+        //         }
+        //     });
+        // }
+
+        async function showICare() {
+            const btn = $('#btn-icare');
+
+            // Buka popup secara langsung saat tombol diklik.
+            // Ini untuk menghindari popup blocker karena AJAX berjalan asynchronous.
+            const width = 1100;
+            const height = 800;
+            const left = Math.max(0, Math.round((screen.width - width) / 2));
+            const top = Math.max(0, Math.round((screen.height - height) / 2));
+
+            const icareWindow = window.open(
+                'about:blank',
+                'SIRMED_ICARE',
+                `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+            );
+
+            if (!icareWindow) {
+                Swal.fire(
+                    'Popup Diblokir',
+                    'Izinkan popup untuk situs SIRMED agar i-Care dapat dibuka.',
+                    'warning'
+                );
+                return;
+            }
+
+            // Tampilan sementara selama proses mengambil URL i-Care.
+            icareWindow.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Membuka i-Care...</title>
+                    <style>
+                        body {
+                            font-family: Arial, sans-serif;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            height: 100vh;
+                            margin: 0;
+                            color: #555;
+                        }
+                    </style>
+                </head>
+                <body>
+                    <div>Memproses koneksi i-Care BPJS...</div>
+                </body>
+                </html>
+            `);
+            icareWindow.document.close();
+
+            const maxAttempts = 5;
+            let attempt = 0;
+
+            btn.addClass('disabled')
+                .find('i')
+                .removeClass('fa-clipboard-list')
+                .addClass('fa-sync fa-spin');
+
+            try {
+                let response = null;
+
+                while (attempt < maxAttempts) {
+                    attempt++;
+
+                    try {
+                        response = await $.ajax({
+                            url: `/api/emr/bpjs/icare/${rm}`,
+                            type: 'GET',
+                            dataType: 'json',
+                            timeout: 60000
+                        });
+
+                        // Respons HTTP berhasil, tetapi API menyatakan gagal.
+                        if (!response || response.status !== true) {
+                            throw {
+                                isApplicationError: true,
+                                message: response?.message ||
+                                    'Terjadi kegagalan saat menampilkan data pasien.'
+                            };
+                        }
+
+                        // Berhasil mendapatkan URL i-Care.
+                        break;
+
+                    } catch (error) {
+                        // Jangan retry jika kegagalan berasal dari respons aplikasi.
+                        if (error.isApplicationError) {
+                            throw error;
+                        }
+
+                        // Retry hanya untuk HTTP 500.
+                        if (error.status === 500 && attempt < maxAttempts) {
+                            await new Promise(resolve =>
+                                setTimeout(resolve, attempt * 1000)
+                            );
+
+                            continue;
+                        }
+
+                        throw error;
+                    }
                 }
-            });
+
+                if (!response || response.status !== true) {
+                    throw {
+                        isApplicationError: true,
+                        message: 'Gagal mendapatkan data i-Care.'
+                    };
+                }
+
+                // Validasi URL sebelum diarahkan ke popup.
+                const icareUrl = new URL(response.url);
+
+                if (
+                    icareUrl.protocol !== 'https:' ||
+                    icareUrl.hostname !== 'mobile-faskes.bpjs-kesehatan.go.id'
+                ) {
+                    throw {
+                        isApplicationError: true,
+                        message: 'Alamat URL i-Care tidak valid.'
+                    };
+                }
+
+                // Pastikan popup belum ditutup oleh pengguna.
+                if (!icareWindow.closed) {
+                    icareWindow.location.replace(icareUrl.href);
+                    icareWindow.focus();
+                }
+
+                // Update nomor kartu BPJS pada elemen yang sudah tersedia.
+                $('#show-id-icare')
+                    .empty()
+                    .html(
+                        'NO BPJS PESERTA : <b class="text-success">' +
+                        $('<div>').text(response.no_kartu || '-').html() +
+                        '</b>'
+                    );
+
+            } catch (error) {
+                // Tutup popup kosong apabila proses gagal.
+                if (!icareWindow.closed) {
+                    icareWindow.close();
+                }
+
+                let message = 'Terjadi kesalahan saat memproses data.';
+
+                if (error.isApplicationError) {
+                    message = error.message;
+                } else if (error.status === 500) {
+                    message = 'Server mengalami error setelah 5 kali percobaan. Silakan coba kembali.';
+                } else if (error.responseJSON?.message) {
+                    message = error.responseJSON.message;
+                } else if (error.status === 0) {
+                    message = 'Koneksi ke server terputus atau permintaan mengalami timeout.';
+                }
+
+                Swal.fire(
+                    'Gagal',
+                    message,
+                    'error'
+                );
+
+            } finally {
+                btn.removeClass('disabled')
+                    .find('i')
+                    .removeClass('fa-sync fa-spin')
+                    .addClass('fa-clipboard-list');
+            }
         }
 
         async function copyNomorPasien(nomor) {

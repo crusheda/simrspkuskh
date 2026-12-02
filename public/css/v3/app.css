@@ -1689,7 +1689,7 @@ body {
     border-radius: 11px;
     background: var(--surface);
     color: var(--text);
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 650;
     white-space: nowrap;
 }
