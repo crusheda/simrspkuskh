@@ -2156,6 +2156,23 @@
                 });
 
                 // ==================================================
+                // LAYANAN LANJUTAN
+                // Default Poliklinik RS (value: 1) jika belum tersimpan
+                // ==================================================
+
+                const layananLanjutan = getFirstDefined(
+                    data.layanan_lanjutan,
+                    old.layanan_lanjutan,
+                    1
+                );
+
+                setFieldValue(
+                    $form,
+                    'layanan_lanjutan',
+                    layananLanjutan
+                );
+
+                // ==================================================
                 // TINGKAT KESADARAN REFERENCE
                 // ==================================================
 
