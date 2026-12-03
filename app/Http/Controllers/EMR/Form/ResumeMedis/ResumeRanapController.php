@@ -1318,6 +1318,10 @@ class ResumeRanapController extends Controller
                     ? "{$ttv->SUHU} °C"
                     : '';
 
+                $spo2 = ($ttv->SATURASI_O2 ?? null) !== null
+                    ? number_format((float)$ttv->SATURASI_O2, 0) . " %"
+                    : '';
+
                 $frekuensiNadi = ($ttv->FREKUENSI_NADI ?? null) !== null
                     ? number_format((float) $ttv->FREKUENSI_NADI) . " x/menit"
                     : '';
@@ -1348,10 +1352,11 @@ class ResumeRanapController extends Controller
                     ? "{$rcUp}/{$rcDown}"
                     : '';
 
-                $pupilDetail = trim(
-                    "{$pupil}, {$diameterPupil}, RC : {$rc}",
-                    ', '
-                );
+                $pupilDetail = implode(', ', array_filter([
+                    $pupil,
+                    $diameterPupil,
+                    $rc !== '' ? "RC : {$rc}" : null,
+                ], fn ($value) => $value !== null && trim((string) $value) !== ''));
 
                 $keadaanUmum = $ttv->KEADAAN_UMUM ?? '';
                 // $deskripsiKesadaran = $ttv->DESKRIPSI_TINGKAT_KESADARAN ?? '';
@@ -1364,6 +1369,7 @@ class ResumeRanapController extends Controller
                     "GCS : {$gcs} ({$gcsDetail}), VAS : {$vas}",
                     "Tekanan Darah : {$tekananDarah}",
                     "Suhu : {$suhu}",
+                    "Spo2 : {$spo2}",
                     "Frekuensi Nadi : {$frekuensiNadi}",
                     "Frekuensi Nafas : {$frekuensiNafas}",
                     "Jalan Nafas : {$jalanNafas}",

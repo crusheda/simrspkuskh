@@ -190,7 +190,7 @@
                                 <textarea
                                     class="form-control"
                                     name="pemeriksaan_fisik"
-                                    rows="9"></textarea>
+                                    rows="15"></textarea>
                             </div>
                         </div>
 

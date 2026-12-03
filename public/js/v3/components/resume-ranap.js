@@ -197,7 +197,7 @@
                 {
                     src: '/images/v3/resume-ranap/info/rps_anam.png',
                     caption:
-                        'Pemeriksaan fisik dari sumber IGD / Rawat Darurat'
+                        'TTV Awal RD (Baris Atas) + Pemeriksaan fisik dari sumber IGD / Rawat Darurat (Baris Bawah)'
                 },
                 {
                     src: '/images/v3/resume-ranap/info/rps.png',

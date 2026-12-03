@@ -1301,6 +1301,12 @@ class FinalisasiController extends Controller
                     ' °C';
             }
 
+            if ($tandaVital->SATURASI_O2 !== null) {
+                $o[] = 'SpO2: ' .
+                    number_format((float)$tandaVital->SATURASI_O2, 0) .
+                    ' %';
+            }
+
             $freknafascb = '';
             if ($tandaVital->FREKUENSI_NAFAS_CB == 1) {
                 $freknafascb = 'Simetris';
