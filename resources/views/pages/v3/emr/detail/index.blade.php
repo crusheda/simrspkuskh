@@ -40,7 +40,8 @@
                 ? substr($list["show"]->TGLSEP, 0, 10)
                 : null
         ),
-        statusKunjungan: @json($list["show"]->STATUS)
+        statusKunjungan: @json($list["show"]->STATUS),
+        currentUserId: @json(auth()->id())
     };
 </script>
 <div class="row gy-4 p-2">
@@ -1249,7 +1250,8 @@
                                                             <i class="ri-file-copy-2-line"></i>
                                                         </button>
                                                         ${
-                                                            item.CPPT_SIRMED == null
+                                                            item.CPPT_SIRMED == null &&
+                                                            Number(item.CPPT_OLEH_ID) === Number(window.EMRData.currentUserId)
                                                                 ? `
                                                                     <button
                                                                         type="button"
@@ -1261,6 +1263,7 @@
                                                                     >
                                                                         <i class="ri-edit-line"></i>
                                                                     </button>
+
                                                                     <button
                                                                         type="button"
                                                                         class="btn btn-sm btn-icon btn-danger border border-light border-dashed"
@@ -1272,9 +1275,27 @@
                                                                         <i class="ri-delete-bin-line"></i>
                                                                     </button>
                                                                 `
-                                                                : ''
-                                                        }
+                                                                : `<button
+                                                                        type="button"
+                                                                        class="btn btn-sm btn-icon btn-secondary border border-light border-dashed"
+                                                                        data-bs-toggle="tooltip"
+                                                                        title="Ubah Cppt"
+                                                                        disabled
+                                                                    >
+                                                                        <i class="ri-edit-line"></i>
+                                                                    </button>
 
+                                                                    <button
+                                                                        type="button"
+                                                                        class="btn btn-sm btn-icon btn-secondary border border-light border-dashed"
+                                                                        data-bs-toggle="tooltip"
+                                                                        title="Hapus Cppt"
+                                                                        disabled
+                                                                    >
+                                                                        <i class="ri-delete-bin-line"></i>
+                                                                    </button>
+                                                                `
+                                                        }
                                                     </div>
 
                                                 </div>

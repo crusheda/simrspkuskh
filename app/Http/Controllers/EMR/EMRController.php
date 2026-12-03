@@ -3347,14 +3347,17 @@ class EMRController extends Controller
         }
 
         /*
-        | Aktifkan bila hanya pembuat CPPT boleh mengedit.
-        |
-        | if ((int) $cppt->OLEH !== (int) auth()->id()) {
-        |     return response()->json([
-        |         'message' => 'Anda tidak berhak mengubah CPPT ini.'
-        |     ], 403);
-        | }
+        |--------------------------------------------------------------------------
+        | HAK AKSES EDIT CPPT
+        |--------------------------------------------------------------------------
+        | Hanya pengguna yang membuat CPPT yang boleh mengedit.
         */
+        if ((int) $cppt->OLEH !== (int) auth()->id()) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'Anda tidak berhak mengubah CPPT milik tenaga medis lain. Silakan gunakan fitur Copy CPPT.'
+            ], 403);
+        }
 
         /*
         | Aktifkan bila CPPT yang sudah diverifikasi tidak boleh diedit.
@@ -3494,6 +3497,19 @@ class EMRController extends Controller
                 $kunjungan = $cppt->KUNJUNGAN;
             }
 
+            /*
+            |--------------------------------------------------------------------------
+            | HAK AKSES HAPUS CPPT
+            |--------------------------------------------------------------------------
+            | Hanya pengguna yang membuat CPPT yang boleh menghapus.
+            */
+
+            if ((int) $cppt->OLEH !== (int) auth()->id()) {
+                return response()->json([
+                    'status'  => false,
+                    'message' => 'Anda tidak berhak menghapus CPPT milik tenaga medis lain.'
+                ], 403);
+            }
 
             /*
             |--------------------------------------------------------------------------
