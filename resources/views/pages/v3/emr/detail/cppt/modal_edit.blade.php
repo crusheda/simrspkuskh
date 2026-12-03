@@ -1078,13 +1078,34 @@
                         return;
                     }
 
-                    // Isi modal dengan data CPPT lama
+                    // =====================================================
+                    // ISI MODAL DENGAN DATA CPPT SUMBER
+                    // SOAP + I tetap menggunakan data CPPT yang disalin.
+                    // =====================================================
                     isiFormEditCPPT(data);
 
                     // =====================================================
                     // MODE COPY:
-                    // Tanggal dan jam menggunakan waktu kunjungan saat ini,
-                    // bukan waktu CPPT sumber yang sedang disalin.
+                    // PPA menggunakan pengguna yang sedang login.
+                    // =====================================================
+                    if (data.PPA_LOGIN_ID && data.PPA_LOGIN) {
+
+                        $('#edit_cppt_ppa').val(data.PPA_LOGIN);
+                        $('#edit_cppt_ppa_id').val(data.PPA_LOGIN_ID);
+
+                    } else {
+
+                        iziToast.warning({
+                            title: 'Perhatian!',
+                            message: 'Identitas PPA pengguna yang sedang login tidak ditemukan.',
+                            position: 'topRight'
+                        });
+
+                    }
+
+                    // =====================================================
+                    // TANGGAL DAN JAM TETAP MENGGUNAKAN WAKTU KUNJUNGAN
+                    // Tidak diubah.
                     // =====================================================
                     $('#edit_cppt_tanggal').val(formatTanggalInputCPPT(tgl_masuk));
                     $('#edit_cppt_jam').val(formatJamInputCPPT(tgl_masuk));

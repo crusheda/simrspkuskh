@@ -2981,7 +2981,7 @@ class EMRController extends Controller
                 'cp.STATUS_SBAR',
 
                 'cp.TENAGA_MEDIS as CHOICES_PPA_ID',
-                'cp.TENAGA_MEDIS as PPA_ID',
+                // 'cp.TENAGA_MEDIS as PPA_ID',
                 'cp.DOKTER_TBAK_OR_SBAR as DOKTER_MASTER_ID',
                 'pengguna_dokter.ID as DOKTER_ID',
 
@@ -3039,6 +3039,23 @@ class EMRController extends Controller
                     ->where('pe.NIP', $cppt->PPA_NIP)
                     ->where('pe.STATUS', 1)
                     ->first();
+
+        // PPA_ID harus menggunakan ID aplikasi.pengguna,
+        // karena nilai ini akan dikirim ke resolvePPA().
+        $cppt->PPA_ID = $data_ppa->ID ?? null;
+
+        // Identitas PPA berdasarkan pengguna yang sedang login.
+        $ppaLogin = DB::table('aplikasi.pengguna as pe')
+            ->where('pe.ID', auth()->id())
+            ->where('pe.STATUS', 1)
+            ->select([
+                'pe.ID',
+                DB::raw('master.getNamaLengkapPegawai(pe.NIP) AS NAMA'),
+            ])
+            ->first();
+
+        $cppt->PPA_LOGIN_ID = $ppaLogin->ID ?? null;
+        $cppt->PPA_LOGIN = $ppaLogin->NAMA ?? null;
 
         $cppt->COUNT_CPPT = DB::table('medicalrecord.cppt')
                                 ->where('KUNJUNGAN', $cppt->KUNJUNGAN)

@@ -861,7 +861,7 @@
                 |--------------------------------------------------------------------------
                 */
 
-                resetFormCPPT();
+                window.EMRDetailPage.resetFormCPPT();
 
 
                 // Set tanggal & jam otomatis saat ini
@@ -883,7 +883,7 @@
                 | REFRESH RIWAYAT CPPT
                 |--------------------------------------------------------------------------
                 */
-                window.showModalCppt(currentKunjunganCppt, 1);
+                window.EMRDetailPage.showModalCppt(currentKunjunganCppt, 1);
             },
 
             error: function (xhr) {
