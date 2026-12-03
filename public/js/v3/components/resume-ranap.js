@@ -607,6 +607,20 @@
         const csrfToken = $('meta[name="csrf-token"]').attr('content');
 
         // ======================================================
+        // SUMBER KUNJUNGAN RESUME
+        // ======================================================
+        const $sourceAlert = $form.find('#resume_source_alert');
+        const $sourceAlertTitle = $form.find('#resume_source_alert_title');
+        const $sourceAlertMessage = $form.find('#resume_source_alert_message');
+
+        const $poliSelectorWrapper = $form.find('#resume_poli_selector_wrapper');
+        const $poliSelector = $form.find('#resume_kunjungan_poli');
+
+        let selectedKunjunganPoli = null;
+        let forceSourceOld = false;
+        let isMutationBlocked = false;
+
+        // ======================================================
         // PATIENT / FAMILY SIGNATURE
         // ======================================================
 
@@ -1788,6 +1802,11 @@
                 isLoading || isSaving || isFinal
             );
 
+            $poliSelector.prop(
+                'disabled',
+                isLoading || isSaving || isFinal
+            );
+
             if (isLoading) {
 
                 $badge
@@ -1827,32 +1846,42 @@
 
             const busy = isLoading || isSaving;
 
-            $btnFinal.prop('disabled', busy);
-            $btnBatalFinal.prop('disabled', busy);
-            $btnPrint.prop('disabled', busy);
+            $btnFinal.prop(
+                'disabled',
+                busy || isMutationBlocked
+            );
+
+            $btnBatalFinal.prop(
+                'disabled',
+                busy || isMutationBlocked
+            );
+
+            $btnPrint.prop(
+                'disabled',
+                busy || isMutationBlocked
+            );
 
             // ======================================================
             // PATIENT SIGNATURE STATUS
             // ======================================================
-
             if (btnSavePatientSignature) {
                 btnSavePatientSignature.disabled =
-                    isFinal || patientSignatureSaving;
+                    isFinal || isMutationBlocked || patientSignatureSaving;
             }
 
             if (btnClearPatientSignature) {
                 btnClearPatientSignature.disabled =
-                    isFinal || patientSignatureSaving;
+                    isFinal || isMutationBlocked || patientSignatureSaving;
             }
 
             if (btnUpdatePatientSignature) {
                 btnUpdatePatientSignature.disabled =
-                    isFinal || patientSignatureSaving;
+                    isFinal || isMutationBlocked || patientSignatureSaving;
             }
 
             if (patientSignatureName) {
                 patientSignatureName.disabled =
-                    isFinal || patientSignatureSaving;
+                    isFinal || isMutationBlocked || patientSignatureSaving;
             }
 
             updatePatientSignatureStatus();
@@ -1954,10 +1983,94 @@
         }
 
         // ======================================================
+        // TAMPILKAN INFORMASI SUMBER DATA
+        // ======================================================
+        function renderResumeSource(meta = {}) {
+
+            $sourceAlert.addClass('d-none');
+            $poliSelectorWrapper.addClass('d-none');
+
+            // --------------------------------------------------
+            // NEONATUS
+            // --------------------------------------------------
+
+            if (meta.is_neonatal) {
+
+                $sourceAlert
+                    .removeClass('d-none alert-info alert-warning alert-danger')
+                    .addClass('alert-info');
+
+                $sourceAlertTitle.text('Resume Rawat Inap Bayi Baru Lahir');
+
+                if (meta.is_nicu) {
+                    $sourceAlertMessage.text(
+                        'Pasien berada di NICU. Seluruh data sumber neonatus diambil dari kunjungan NICU.'
+                    );
+                } else if (meta.is_kebidanan) {
+                    $sourceAlertMessage.text(
+                        'Pasien telah dimutasi ke Kebidanan. RPS, RPD, pemeriksaan fisik neonatus, APGAR, dan tata laksana terapi diambil dari kunjungan NICU sebelumnya. Data lainnya mengikuti kunjungan Kebidanan.'
+                    );
+                }
+
+                return;
+            }
+
+            // --------------------------------------------------
+            // SUMBER DATA POLI / IGD
+            // --------------------------------------------------
+
+            const sumber = [
+                meta.sumber_ruangan || 'Ruangan tidak diketahui',
+                meta.sumber_tanggal || 'Tanggal tidak tersedia',
+                `DPJP: ${meta.sumber_dpjp || 'DPJP tidak tersedia'}`
+            ];
+
+            $sourceAlert
+                .removeClass('d-none alert-warning alert-danger alert-info')
+                .addClass('alert-info');
+
+            $sourceAlertTitle.text('Informasi Sumber Data Resume');
+
+            $sourceAlertMessage.text(
+                `Data Resume Medis Rawat Inap diambil berdasarkan kunjungan sebelumnya: ${sumber.join(' | ')}. Informasi ini digunakan sebagai acuan sumber pengambilan data Resume.`
+            );
+
+            // --------------------------------------------------
+            // PILIHAN KUNJUNGAN POLI
+            // --------------------------------------------------
+
+            if (meta.show_selector_poli && Array.isArray(meta.pilihan_kunjungan_poli)) {
+
+                $poliSelectorWrapper.removeClass('d-none');
+
+                $poliSelector.empty();
+
+                meta.pilihan_kunjungan_poli.forEach(item => {
+
+                    const label = [
+                        item.ruangan || 'Poli',
+                        item.tanggal || '',
+                        item.nomor || ''
+                    ].filter(Boolean).join(' - ');
+
+                    $poliSelector.append(
+                        $('<option>', {
+                            value: item.nomor,
+                            text: label
+                        })
+                    );
+                });
+
+                selectedKunjunganPoli = String(meta.kunjungan_poli || '');
+
+                $poliSelector.val(selectedKunjunganPoli);
+            }
+        }
+
+        // ======================================================
         // LOAD DATA
         // ======================================================
-
-        async function getData() {
+        async function getData(kunjunganPoli = null) {
 
             if (isLoading) return;
 
@@ -1966,8 +2079,12 @@
 
             try {
 
+                const requestUrl = kunjunganPoli
+                    ? `${baseUrl}?kunjungan_poli=${encodeURIComponent(kunjunganPoli)}`
+                    : baseUrl;
+
                 const response = await $.ajax({
-                    url: baseUrl,
+                    url: requestUrl,
                     type: 'GET',
                     dataType: 'json'
                 });
@@ -1975,13 +2092,36 @@
                 const data = response.data || {};
                 const old = response.old || {};
                 const ref = response.ref || {};
+                const meta = response.meta || {};
+
+                if (meta.kunjungan_poli) {
+                    selectedKunjunganPoli = String(meta.kunjungan_poli);
+                }
+
+                renderResumeSource(meta);
 
                 // Helper fallback data
-                const fieldData = (name) => getFirstDefined(
-                    data[name],
-                    old[name],
-                    ''
-                );
+                const sourceFields = [
+                    'rps',
+                    'rpd',
+                    'pemeriksaan_fisik',
+                    'terapi'
+                ];
+
+                const fieldData = (name) => {
+
+                    // Ketika sumber Poli diganti, data sumber harus
+                    // diambil dari response.old, bukan data Resume tersimpan.
+                    if (forceSourceOld && sourceFields.includes(name)) {
+                        return getValue(old[name], '');
+                    }
+
+                    return getFirstDefined(
+                        data[name],
+                        old[name],
+                        ''
+                    );
+                };
 
                 // ==================================================
                 // TEXT FIELDS
@@ -2051,6 +2191,9 @@
                     fieldData('ku_tk')
                 );
 
+                // Perubahan sumber hanya berlaku untuk satu kali pemuatan.
+                forceSourceOld = false;
+
                 // ==================================================
                 // STATUS FINAL
                 // ==================================================
@@ -2068,12 +2211,51 @@
                     xhr.responseText || xhr
                 );
 
-                notify(
-                    'error',
-                    'Gagal Memuat',
-                    xhr.responseJSON?.message ||
-                    'Gagal mengambil data Resume Medis.'
-                );
+                const errorMessage = xhr.responseJSON?.message || 'Gagal mengambil data Resume Medis.';
+
+                forceSourceOld = false;
+
+                if (
+                    xhr.status === 409 &&
+                    xhr.responseJSON?.code === 'NEONATAL_MUTATED_TO_KEBIDANAN'
+                ) {
+
+                    isMutationBlocked = true;
+
+                    const detail = xhr.responseJSON?.detail_kunjungan || {};
+
+                    const detailText = [
+                        detail.ruangan || 'Kebidanan',
+                        detail.tanggal || '',
+                        `DPJP: ${detail.dpjp || 'DPJP tidak tersedia'}`
+                    ].filter(Boolean).join(' | ');
+
+                    $sourceAlert
+                        .removeClass('d-none alert-info alert-danger')
+                        .addClass('alert-warning');
+
+                    $sourceAlertTitle.text('Resume Rawat Inap Tidak Dapat Diisi dari NICU');
+
+                    $sourceAlertMessage.text(
+                        `${errorMessage} Kunjungan mutasi: ${detailText}. Silakan buka kunjungan Kebidanan untuk melakukan pengisian Resume Rawat Inap.`
+                    );
+
+                    notify(
+                        'warning',
+                        'Pasien Telah Dimutasi',
+                        errorMessage
+                    );
+
+                    updateFormStatus();
+
+                } else {
+
+                    notify(
+                        'error',
+                        'Gagal Memuat',
+                        errorMessage
+                    );
+                }
 
             } finally {
 
@@ -2088,7 +2270,7 @@
 
         async function simpanData(finalisasi = false) {
 
-            if (isLoading || isSaving || isFinal) {
+            if (isLoading || isSaving || isFinal || isMutationBlocked) {
                 return false;
             }
 
@@ -2408,7 +2590,7 @@
 
             clearTimeout(saveTimer);
 
-            if (isLoading || isSaving) return;
+            if (isLoading || isSaving || isMutationBlocked) return;
 
             // Jika belum final, simpan terlebih dahulu
             if (!isFinal) {
@@ -2427,6 +2609,35 @@
                 );
             }
         });
+
+        // ======================================================
+        // CHANGE SUMBER KUNJUNGAN POLI
+        // ======================================================
+        $poliSelector
+            .off('change.resumeSource')
+            .on('change.resumeSource', async function () {
+
+                if (isLoading || isSaving || isFinal) {
+                    return;
+                }
+
+                const nextVisit = String($(this).val() || '');
+                const previousVisit = selectedKunjunganPoli;
+
+                if (!nextVisit || nextVisit === previousVisit) {
+                    return;
+                }
+
+                forceSourceOld = true;
+
+                await getData(nextVisit);
+
+                // Jika request gagal, kembalikan pilihan
+                // ke sumber yang terakhir berhasil dimuat.
+                if (selectedKunjunganPoli !== nextVisit) {
+                    $poliSelector.val(previousVisit || '');
+                }
+            });
 
         // ======================================================
         // LOAD AWAL

@@ -50,6 +50,43 @@
             {{-- BODY --}}
             <div class="card-body">
 
+                <div id="resume_source_alert" class="alert alert-info d-none mb-3">
+                    <div class="d-flex align-items-start gap-2">
+                        <i class="ti ti-info-circle fs-5"></i>
+                        <div>
+                            <strong id="resume_source_alert_title">
+                                Informasi Sumber Data
+                            </strong>
+                            <div id="resume_source_alert_message" class="small mt-1"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="resume_poli_selector_wrapper" class="card border mb-3 d-none">
+                    <div class="card-body py-3">
+                        <div class="row align-items-center">
+                            <div class="col-md-4">
+                                <label for="resume_kunjungan_poli" class="form-label mb-1">
+                                    Sumber Data Kunjungan Poli
+                                </label>
+                                <small class="text-muted d-block">
+                                    Pilih kunjungan Poli yang menjadi sumber pengisian Resume.
+                                </small>
+                            </div>
+
+                            <div class="col-md-8">
+                                <select
+                                    id="resume_kunjungan_poli"
+                                    class="form-select"
+                                    autocomplete="off"
+                                >
+                                    <option value="">Memuat kunjungan Poli...</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <fieldset id="resume_fields" class="border-0 p-0 m-0">
 
                     <div class="row">
@@ -209,7 +246,7 @@
                                                 <textarea
                                                     class="form-control"
                                                     name="diagnosa_utama"
-                                                    rows="2"></textarea>
+                                                    rows="5"></textarea>
                                             </div>
                                         </div>
                                         <div class="col-md-4 mb-3">
@@ -222,7 +259,7 @@
                                                 <textarea
                                                     class="form-control"
                                                     name="diagnosa_sekunder"
-                                                    rows="2"></textarea>
+                                                    rows="5"></textarea>
                                             </div>
                                         </div>
                                         <div class="col-md-4 mb-3">
@@ -235,7 +272,7 @@
                                                 <textarea
                                                     class="form-control"
                                                     name="diagnosa_dokter_icd10"
-                                                    rows="2"></textarea>
+                                                    rows="5"></textarea>
                                             </div>
                                         </div>
                                     </div>
@@ -258,7 +295,7 @@
                                                 <textarea
                                                     class="form-control"
                                                     name="diagnosa_perawat"
-                                                    rows="2"></textarea>
+                                                    rows="5"></textarea>
                                             </div>
                                         </div>
                                         <div class="col-md-4 mb-3">
@@ -271,7 +308,7 @@
                                                 <textarea
                                                     class="form-control"
                                                     name="diagnosa_dokter_icd9"
-                                                    rows="2"></textarea>
+                                                    rows="5"></textarea>
                                             </div>
                                         </div>
                                     </div>

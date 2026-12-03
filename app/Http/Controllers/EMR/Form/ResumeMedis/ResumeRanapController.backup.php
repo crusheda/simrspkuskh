@@ -1,0 +1,3373 @@
+<?php
+
+namespace App\Http\Controllers\EMR\Form\ResumeMedis;
+
+use App\Http\Controllers\Controller;
+use App\Services\LibreOfficeService;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
+use chillerlan\QRCode\Output\QRGdImagePNG;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\File;
+use PhpOffice\PhpWord\TemplateProcessor;
+use PhpOffice\PhpWord\Settings;
+use PhpOffice\PhpWord\Element\TextRun;
+use Illuminate\Support\Facades\Log;
+use Carbon\Carbon;
+use Throwable;
+use Storage;
+
+use App\Http\Controllers\EMR\Form\AddOnPengkajianController;
+
+class ResumeRanapController extends Controller
+{
+    protected LibreOfficeService $libreOffice;
+
+    public function __construct(LibreOfficeService $libreOffice)
+    {
+        $this->libreOffice = $libreOffice;
+    }
+
+    /**
+     * Nama tabel Resume Rawat Inap.
+     * Jika tabel berada di database/schema tertentu,
+     * sesuaikan nama tabel ini.
+     */
+    private const TABLE = 'simrspku_klaim.resume_rawat_inap';
+
+    /**
+     * Field formulir yang disimpan ke database.
+     */
+    private const FIELDS = [
+        'indikasi',
+        'rps',
+        'rpd',
+        'rpm',
+        'ra',
+        'pemeriksaan_fisik',
+        'diagnosa_utama',
+        'diagnosa_sekunder',
+        'diagnosa_dokter_icd10',
+        'diagnosa_perawat',
+        'diagnosa_dokter_icd9',
+        'terapi',
+        'kondisi_keluar',
+        'cara_keluar',
+        'ku_td_up',
+        'ku_td_down',
+        'ku_nafas',
+        'ku_tk',
+        'ku_sn',
+        'ku_nadi',
+        'ku_suhu',
+        'layanan_lanjutan',
+        'edukasi',
+    ];
+
+    /**
+     * ==========================================================
+     * GET TANDA TANGAN PASIEN / KELUARGA
+     * ==========================================================
+     *
+     * GET:
+     * /api/v2/emr/resume/ranap/{kunjungan}/ttd-pasien
+     */
+    public function getTandaTanganPasien($kunjungan)
+    {
+        if (!Auth::check()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi pengguna tidak ditemukan. Silakan login kembali.',
+            ], 401);
+        }
+
+        try {
+            $signature = DB::table('simrspku_klaim.tanda_tangan')
+                ->where('kunjungan', $kunjungan)
+                ->whereNull('deleted_at')
+                ->orderByDesc('id')
+                ->first();
+
+            if (!$signature) {
+                return response()->json([
+                    'success' => true,
+                    'exists' => false,
+                    'data' => null,
+                ]);
+            }
+
+            $disk = Storage::disk('public');
+
+            $signatureUrl = $disk->exists($signature->signature_path)
+                ? $disk->url($signature->signature_path)
+                : null;
+
+            return response()->json([
+                'success' => true,
+                'exists' => true,
+                'data' => [
+                    'id' => $signature->id,
+                    'kunjungan' => $signature->kunjungan,
+                    'nama_pihak' => $signature->nama_pihak ?? '',
+                    'signature_path' => $signature->signature_path,
+                    'signature' => $signatureUrl,
+                    'created_at' => $signature->created_at,
+                    'updated_at' => $signature->updated_at,
+                ],
+            ]);
+
+        } catch (Throwable $e) {
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengambil tanda tangan pasien.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+    /**
+     * ==========================================================
+     * SIMPAN / UPDATE TANDA TANGAN PASIEN / KELUARGA
+     * ==========================================================
+     *
+     * POST:
+     * /api/v2/emr/resume/ranap/{kunjungan}/ttd-pasien
+     */
+    public function simpanTandaTanganPasien(Request $request, $kunjungan)
+    {
+        if (!Auth::check()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi pengguna tidak ditemukan. Silakan login kembali.',
+            ], 401);
+        }
+
+        $validated = $request->validate([
+            'nama_pihak' => 'required|string|max:255',
+            'signature' => 'required|string',
+        ]);
+
+        /*
+        |--------------------------------------------------------------------------
+        | 1. CEK RESUME DAN STATUS FINAL
+        |--------------------------------------------------------------------------
+        */
+
+        $resume = DB::table(self::TABLE)
+            ->where('kunjungan', $kunjungan)
+            ->where('status', 1)
+            ->orderByDesc('id')
+            ->first();
+
+        // Resume belum tersedia atau belum dibuat,
+        // tanda tangan pasien/keluarga tetap diperbolehkan.
+
+        if ($resume && (int) ($resume->final ?? 0) === 1) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Resume Medis sudah difinalisasi. Batalkan finalisasi terlebih dahulu untuk memperbarui TTE.',
+            ], 423);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 2. VALIDASI BASE64 PNG
+        |--------------------------------------------------------------------------
+        */
+
+        $signatureData = $validated['signature'];
+
+        if (!preg_match(
+            '/^data:image\/png;base64,(.+)$/',
+            $signatureData,
+            $matches
+        )) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Format tanda tangan tidak valid.',
+            ], 422);
+        }
+
+        $binary = base64_decode($matches[1], true);
+
+        if ($binary === false || strlen($binary) === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data gambar tanda tangan tidak dapat dibaca.',
+            ], 422);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 3. VALIDASI GAMBAR
+        |--------------------------------------------------------------------------
+        */
+
+        $imageInfo = @getimagesizefromstring($binary);
+
+        if (
+            !$imageInfo ||
+            $imageInfo[2] !== IMAGETYPE_PNG
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'File tanda tangan harus berupa gambar PNG.',
+            ], 422);
+        }
+
+        // Batas ukuran gambar 2 MB
+        if (strlen($binary) > 2 * 1024 * 1024) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ukuran gambar tanda tangan terlalu besar.',
+            ], 422);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 4. GENERATE FILE
+        |--------------------------------------------------------------------------
+        */
+
+        $disk = Storage::disk('public');
+
+        $timestamp = time();
+        $userId = Auth::id();
+
+        $filename = "ttd_{$userId}_{$timestamp}.png";
+        $path = "signatures/pasien/{$filename}";
+
+        while ($disk->exists($path)) {
+            $timestamp++;
+            $filename = "ttd_{$userId}_{$timestamp}.png";
+            $path = "signatures/pasien/{$filename}";
+        }
+
+        $saved = $disk->put($path, $binary);
+
+        if (!$saved) {
+            return response()->json([
+                'success' => false,
+                'message' => 'File tanda tangan gagal disimpan.',
+            ], 500);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 5. DATABASE TRANSACTION
+        |--------------------------------------------------------------------------
+        */
+
+        try {
+
+            DB::transaction(function () use (
+                $kunjungan,
+                $path,
+                $validated,
+                $timestamp,
+                $userId
+            ) {
+
+                $now = now();
+
+                /*
+                * Soft delete TTE aktif sebelumnya.
+                * Histori lama tetap dipertahankan.
+                */
+                DB::table('simrspku_klaim.tanda_tangan')
+                    ->where('kunjungan', $kunjungan)
+                    ->whereNull('deleted_at')
+                    ->update([
+                        'deleted_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+
+                /*
+                * Insert TTE terbaru.
+                */
+                DB::table('simrspku_klaim.tanda_tangan')
+                    ->insert([
+                        'kunjungan' => $kunjungan,
+                        'signature_path' => $path,
+                        'nama_pihak' => trim($validated['nama_pihak']),
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                        'deleted_at' => null,
+                        'user' => $userId,
+                    ]);
+            });
+
+        } catch (Throwable $e) {
+
+            // Database gagal, hapus file yang baru dibuat.
+            $disk->delete($path);
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal menyimpan tanda tangan pasien.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 6. RESPONSE
+        |--------------------------------------------------------------------------
+        */
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Tanda tangan pasien/keluarga berhasil disimpan.',
+            'data' => [
+                'kunjungan' => $kunjungan,
+                'nama_pihak' => trim($validated['nama_pihak']),
+                'signature' => $disk->url($path),
+                'signature_path' => $path,
+                'signature_tanggal' => now()->format('d-m-Y H:i'),
+                'signature_user' => $userId,
+            ],
+        ]);
+    }
+
+    /**
+     * ==========================================================
+     * GET DATA RESUME MEDIS
+     * ==========================================================
+     *
+     * GET:
+     * /api/v2/emr/resume/ranap/{kunjungan}
+     */
+    // public function getData($kunjungan)
+    // {
+    //     try {
+
+    //         // 1. Ambil data pendaftaran dari kunjungan utama (Rawat Inap)
+    //         $kunjunganUtama = DB::table('pendaftaran.kunjungan as pk')
+    //             ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+    //             ->join('master.dokter as dr', function($join){
+    //                 $join->on('dr.ID', '=', 'pk.DPJP')
+    //                     ->where('dr.STATUS', 1);
+    //             })
+    //             ->where('pk.NOMOR', $kunjungan)
+    //             ->where('pk.STATUS', '!=', 0)
+    //             ->where('pp.STATUS', '!=', 0)
+    //             ->select(
+    //                 'pk.NOMOR as KUNJUNGAN',
+    //                 'pk.NOPEN',
+    //                 'pp.NORM',
+    //                 'pp.TANGGAL as TANGGAL_PENDAFTARAN',
+    //                 'dr.NIP as NIP_DOKTER'
+    //             )
+    //             ->first();
+
+    //         // 2. Cari kunjungan Poli / Rawat Darurat H-1 sampai tanggal Rawat Inap
+    //         $kunjunganPoli = null;
+
+    //         if ($kunjunganUtama) {
+
+    //             $tanggalUtama = Carbon::parse($kunjunganUtama->TANGGAL_PENDAFTARAN);
+
+    //             $tanggalAwal = $tanggalUtama->copy()->subDay();
+
+    //             $kunjunganPoli = DB::table('pendaftaran.kunjungan as pk')
+    //                 ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+    //                 ->join('master.ruangan as ru', 'ru.ID', '=', 'pk.RUANGAN')
+    //                 ->select('pk.*')
+    //                 ->where('pp.NORM', $kunjunganUtama->NORM)
+    //                 ->where('pp.STATUS', '!=', 0)
+    //                 ->where('pk.STATUS', '!=', 0)
+    //                 ->whereIn('ru.JENIS_KUNJUNGAN', [1, 2])
+    //                 ->whereBetween('pp.TANGGAL', [
+    //                     $tanggalAwal->format('Y-m-d H:i:s'),
+    //                     $tanggalUtama->format('Y-m-d H:i:s'),
+    //                 ])
+    //                 ->orderBy('pp.TANGGAL', 'DESC')
+    //                 ->orderBy('pk.NOMOR', 'DESC')
+    //                 // ->value('pk.NOMOR');
+    //                 ->first();
+    //         }
+
+    //         /*
+    //          * Pengambilan Data Kebutuhan Resume Medis
+    //          */
+    //         // $old = (object) [];
+    //         $old = collect();
+
+    //         // INDIKASI
+    //         $perencanaan_ri = DB::table('medicalrecord.perencanaan_rawat_inap')
+    //                     ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+    //                     ->where('STATUS', 1)
+    //                     ->orderByDesc('ID')
+    //                     ->first();
+
+    //         // RPS
+    //         $anamnesis = DB::table('medicalrecord.anamnesis')
+    //             ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+    //             ->where('PENDAFTARAN', $kunjunganPoli->NOPEN)
+    //             ->where('STATUS', 1)
+    //             ->orderByDesc('ID')
+    //             ->first();
+
+    //         // RPD
+    //         $rpp = DB::table('medicalrecord.rpp')
+    //             ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+    //             ->where('STATUS', 1)
+    //             ->orderByDesc('ID')
+    //             ->first();
+
+    //         // RIWAYAT PENGGUNAAN OBAT
+    //         $rpm = DB::table('medicalrecord.riwayat_pemberian_obat as rpo')
+    //             ->leftJoin('master.frekuensi_aturan_resep as far', function($join){
+    //                 $join->on('rpo.FREKUENSI', '=', 'far.ID')
+    //                     ->where('far.STATUS',1);
+    //             })
+    //             ->leftJoin('master.referensi as ref_rute', function($join){
+    //                 $join->on('rpo.RUTE', '=', 'ref_rute.ID')
+    //                     ->where('ref_rute.JENIS',217)
+    //                     ->where('ref_rute.STATUS',1);
+    //             })
+    //             ->select('rpo.*', 'far.FREKUENSI as FREKUENSI_NAMA', 'far.KETERANGAN as FREKUENSI_KETERANGAN', 'ref_rute.DESKRIPSI as RUTE_NAMA')
+    //             ->where('rpo.KUNJUNGAN', $kunjunganPoli->NOMOR)
+    //             ->where('rpo.STATUS', 1)
+    //             ->get();
+
+    //         $riwayatPenggunaanObatText = $rpm->isNotEmpty()
+    //                                     ? $rpm->sortBy('ID')
+    //                                         ->pluck('OBAT')
+    //                                         ->implode(', ')
+    //                                     : '';
+
+    //         // RIWAYAT ALERGI
+    //         $ra = DB::table('medicalrecord.riwayat_alergi as ra')
+    //             ->leftJoin('master.referensi as ref', function($join){
+    //                 $join->on('ra.JENIS', '=', 'ref.ID')
+    //                     ->where('ref.JENIS',180)
+    //                     ->where('ref.STATUS',1);
+    //             })
+    //             ->join('pendaftaran.kunjungan as pk', 'ra.KUNJUNGAN', '=', 'pk.NOMOR')
+    //             ->join('pendaftaran.pendaftaran as pp', 'pk.NOPEN', '=', 'pp.NOMOR')
+    //             ->leftJoin('master.ruangan as ru', 'ru.ID', '=', 'pk.RUANGAN')
+    //             ->leftJoin('aplikasi.pengguna as pe', 'pe.ID', '=', 'ra.OLEH')
+    //             ->select('ra.*', 'ref.DESKRIPSI as JENIS_ALERGI', 'ru.DESKRIPSI as NAMA_RUANGAN', DB::raw('master.getNamaLengkapPegawai(pe.NIP) as NAMA_USER'))
+    //             ->where('pp.NORM', $kunjunganUtama->NORM)
+    //             ->where('ra.STATUS', 1)
+    //             ->get();
+
+    //         $riwayatAlergiText = $ra->isNotEmpty()
+    //                             ? $ra->sortBy('JENIS')
+    //                                 ->map(function ($item) {
+    //                                     return "{$item->JENIS_ALERGI}: {$item->DESKRIPSI}";
+    //                                 })
+    //                                 ->implode("\n")
+    //                             : '';
+
+    //         // TANDA VITAL
+    //         $tandaVital = DB::table('medicalrecord.tanda_vital as ttv')
+    //             ->leftJoin('master.referensi as refKesadaran', function ($join) {
+    //                 $join->on('ttv.TINGKAT_KESADARAN', '=', 'refKesadaran.SCORING')
+    //                     ->where('refKesadaran.JENIS', 179)
+    //                     ->where('refKesadaran.STATUS', 1);
+    //             })
+    //             ->select(
+    //                 'ttv.*',
+    //                 'refKesadaran.DESKRIPSI as DESKRIPSI_TINGKAT_KESADARAN'
+    //             )
+    //             ->where('ttv.KUNJUNGAN', $kunjunganPoli->NOMOR)
+    //             ->where('ttv.STATUS', 1)
+    //             ->orderByDesc('ttv.ID')
+    //             ->first();
+
+    //         // PEMERIKSAAN FISIK
+    //         $pemeriksaanFisik = DB::table('medicalrecord.pemeriksaan_fisik')
+    //             ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+    //             ->where('PENDAFTARAN', $kunjunganPoli->NOPEN)
+    //             ->where('STATUS', 1)
+    //             ->orderByDesc('ID')
+    //             ->first();
+
+    //         // FORMAT TANDA VITAL
+    //         $ttvText = '';
+
+    //         if ($tandaVital) {
+    //             $ttv = $tandaVital;
+
+    //             $frekuensiNadiCB = match ((int) $ttv->FREKUENSI_NADI_CB) {
+    //                 1 => 'Reguler',
+    //                 2 => 'Ireguler',
+    //                 default => '',
+    //             };
+
+    //             $frekuensiNafasCB = match ((int) $ttv->FREKUENSI_NAFAS_CB) {
+    //                 1 => 'Simetris',
+    //                 2 => 'Asimetris',
+    //                 default => '',
+    //             };
+
+    //             $jalanNafas = match ((int) $ttv->JALAN_NAFAS) {
+    //                 1 => 'Paten',
+    //                 2 => 'Obstruksi Parsial',
+    //                 3 => 'Obstruksi Total',
+    //                 default => '',
+    //             };
+
+    //             $alatBantuNafas = match ((int) $ttv->ALAT_BANTU_NAFAS) {
+    //                 0 => 'Tidak',
+    //                 1 => 'Ya',
+    //                 default => '',
+    //             };
+
+    //             $kulit = match ((int) $ttv->KULIT) {
+    //                 1 => 'Normal',
+    //                 2 => 'Jaundice',
+    //                 3 => 'Akral Dingin',
+    //                 4 => 'Sianotik',
+    //                 5 => 'Berkeringat',
+    //                 default => '',
+    //             };
+
+    //             $pupil = match ((int) $ttv->PUPIL) {
+    //                 1 => 'Isokor',
+    //                 2 => 'Anisokor',
+    //                 default => '',
+    //             };
+
+    //             $gcs = $ttv->GCS !== null
+    //                 ? rtrim(rtrim(number_format((float) $ttv->GCS, 2, '.', ''), '0'), '.')
+    //                 : '';
+
+    //             $eye = $ttv->EYE ?? '';
+    //             $motorik = $ttv->MOTORIK ?? '';
+    //             $verbal = $ttv->VERBAL ?? '';
+
+    //             $gcsDetail = "E/{$eye} M/{$motorik} V/{$verbal}";
+
+    //             $tekananDarah = ($ttv->SISTOLIK !== null && $ttv->DISTOLIK !== null)
+    //                 ? number_format($ttv->SISTOLIK, 0) . '/' . number_format($ttv->DISTOLIK, 0) . ' mmHg'
+    //                 : '';
+
+    //             $suhu = $ttv->SUHU !== null
+    //                 ? "{$ttv->SUHU} °C"
+    //                 : '';
+
+    //             $frekuensiNadi = $ttv->FREKUENSI_NADI !== null
+    //                 ? number_format($ttv->FREKUENSI_NADI) ." x/menit"
+    //                 : '';
+
+    //             if ($frekuensiNadiCB !== '') {
+    //                 $frekuensiNadi .= " ({$frekuensiNadiCB})";
+    //             }
+
+    //             $frekuensiNafas = $ttv->FREKUENSI_NAFAS !== null
+    //                 ? number_format($ttv->FREKUENSI_NAFAS)." x/menit"
+    //                 : '';
+
+    //             if ($frekuensiNafasCB !== '') {
+    //                 $frekuensiNafas .= " ({$frekuensiNafasCB})";
+    //             }
+
+    //             $diameterPupil = ($ttv->DIAMETER_PUPIL_UP !== null && $ttv->DIAMETER_PUPIL_DOWN !== null)
+    //                 ? "{$ttv->DIAMETER_PUPIL_UP}mm/{$ttv->DIAMETER_PUPIL_DOWN}mm"
+    //                 : '';
+
+    //             $rc = ($ttv->RC_UP !== null && $ttv->RC_DOWN !== null)
+    //                 ? "{$ttv->RC_UP}/{$ttv->RC_DOWN}"
+    //                 : '';
+
+    //             $pupilDetail = trim(
+    //                 "{$pupil}, {$diameterPupil}, RC : {$rc}",
+    //                 ', '
+    //             );
+
+    //             $ttvLines = [
+    //                 "Keadaan Umum : {$ttv->KEADAAN_UMUM}",
+    //                 "Tingkat Kesadaran : {$ttv->DESKRIPSI_TINGKAT_KESADARAN}",
+    //                 "GCS : {$gcs} ({$gcsDetail}), VAS : {$ttv->VAS}",
+    //                 "Tekanan Darah : {$tekananDarah}",
+    //                 "Suhu : {$suhu}",
+    //                 "Frekuensi Nadi : {$frekuensiNadi}",
+    //                 "Frekuensi Nafas : {$frekuensiNafas}",
+    //                 "Jalan Nafas : {$jalanNafas}",
+    //                 "Pupil : {$pupilDetail}",
+    //                 "Kulit : {$kulit}",
+    //                 "Alat Bantu Nafas : {$alatBantuNafas}",
+    //             ];
+
+    //             $ttvText = implode("\n", $ttvLines);
+    //         }
+
+    //         // FORMAT PEMERIKSAAN FISIK
+    //         $pemeriksaanFisikText = $ttvText;
+
+    //         if ($pemeriksaanFisik) {
+    //             $fisikText = collect((array) $pemeriksaanFisik)
+    //                 ->except([
+    //                     'ID',
+    //                     'KUNJUNGAN',
+    //                     'PENDAFTARAN',
+    //                     'TANGGAL',
+    //                     'STATUS',
+    //                 ])
+    //                 ->filter(function ($value) {
+    //                     return $value !== null && $value !== '';
+    //                 })
+    //                 ->map(function ($value, $key) {
+    //                     return "{$value}";
+    //                 })
+    //                 ->implode("\n");
+
+    //             if ($fisikText !== '') {
+    //                 $pemeriksaanFisikText .= ($pemeriksaanFisikText !== '' ? "\n\n" : '')
+    //                     . "PEMERIKSAAN FISIK\n"
+    //                     . $fisikText;
+    //             }
+    //         }
+
+    //         // GET DIAGNOSA DOKTER
+    //         $getDiagnosa = DB::table('medicalrecord.diagnosa as diag')
+    //                 ->select(
+    //                     'diag.ID',
+    //                     'diag.DIAGNOSA',
+    //                     DB::raw("CASE WHEN diag.UTAMA = 1 THEN 'UTAMA' ELSE 'SEKUNDER' END AS UTAMA"),
+    //                     'diag.KODE as KODE_DIAGNOSA',
+    //                     'mrc.STR as NAMA_DIAGNOSA'
+    //                 )
+    //                 ->leftJoin('master.mrconso as mrc', function ($join) {
+    //                     $join->on('diag.KODE', '=', 'mrc.CODE')
+    //                         ->whereNotIn('mrc.TTY', ['HT', 'PS'])
+    //                         ->where(function ($q) {
+
+    //                             // ==========================================
+    //                             // PRIORITAS ICD10_2020
+    //                             // ==========================================
+    //                             $q->where('mrc.SAB', 'ICD10_2020')
+
+    //                                 // ==========================================
+    //                                 // FALLBACK ICD10_1998
+    //                                 // hanya jika ICD10_2020 tidak ada
+    //                                 // ==========================================
+    //                                 ->orWhere(function ($q) {
+    //                                     $q->where('mrc.SAB', 'ICD10_1998')
+    //                                         ->whereNotExists(function ($sub) {
+    //                                             $sub->select(DB::raw(1))
+    //                                                 ->from('master.mrconso as mrc2020')
+    //                                                 ->whereColumn('mrc2020.CODE', 'diag.KODE')
+    //                                                 ->where('mrc2020.SAB', 'ICD10_2020')
+    //                                                 ->whereNotIn('mrc2020.TTY', ['HT', 'PS']);
+    //                                         });
+    //                                 });
+    //                         });
+    //                 })
+    //                 ->where('diag.NOPEN', $kunjunganUtama->NOPEN)
+    //                 ->where('diag.STATUS', 1)
+    //                 ->get();
+
+    //         // DIAGNOSA UTAMA
+    //         $diagUtamaText = $getDiagnosa
+    //             ->where('UTAMA', 'UTAMA')
+    //             ->sortBy('ID')
+    //             ->map(function ($item) {
+    //                 $kode = trim($item->KODE_DIAGNOSA ?? '');
+    //                 $nama = trim($item->NAMA_DIAGNOSA ?? '');
+
+    //                 if ($kode === '' && $nama === '') {
+    //                     return null;
+    //                 }
+
+    //                 return "{$nama} ({$kode})";
+    //             })
+    //             ->filter()
+    //             ->implode("\n");
+
+    //         // DIAGNOSA SEKUNDER
+    //         $diagSekunderText = $getDiagnosa
+    //             ->where('UTAMA', 'SEKUNDER')
+    //             ->sortBy('ID')
+    //             ->map(function ($item) {
+    //                 $kode = trim($item->KODE_DIAGNOSA ?? '');
+    //                 $nama = trim($item->NAMA_DIAGNOSA ?? '');
+
+    //                 if ($kode === '' && $nama === '') {
+    //                     return null;
+    //                 }
+
+    //                 return "{$nama} ({$kode})";
+    //             })
+    //             ->filter()
+    //             ->implode("\n");
+
+    //         // KETERANGAN ICD-10
+    //         $ketICD10Text = $getDiagnosa
+    //             ->sortBy('ID')
+    //             ->map(function ($item) {
+    //                 $diagnosa = trim($item->DIAGNOSA ?? '');
+
+    //                 return $diagnosa !== ''
+    //                     ? "{$diagnosa}"
+    //                     : null;
+    //             })
+    //             ->filter()
+    //             ->implode(", ");
+
+    //         // DIAGNOSA PERAWAT
+    //         $getDiagPerawat = DB::table('medicalrecord.prosedur as prs')
+    //                 ->select(
+    //                     'prs.ID',
+    //                     'prs.TINDAKAN',
+    //                     'prs.KODE as KODE_DIAGNOSA',
+    //                     'mrc.STR as NAMA_DIAGNOSA'
+    //                 )
+    //                 ->leftJoin('master.mrconso as mrc', function ($join) {
+    //                     $join->on('prs.KODE', '=', 'mrc.CODE')
+    //                         ->whereNotIn('mrc.TTY', ['HT', 'PS'])
+    //                         ->where(function ($q) {
+
+    //                             // ==========================================
+    //                             // PRIORITAS ICD10_2020
+    //                             // ==========================================
+    //                             $q->where('mrc.SAB', 'ICD9CM_2020')
+
+    //                                 // ==========================================
+    //                                 // FALLBACK ICD10_1998
+    //                                 // hanya jika ICD10_2020 tidak ada
+    //                                 // ==========================================
+    //                                 ->orWhere(function ($q) {
+    //                                     $q->where('mrc.SAB', 'ICD_9CM_2010')
+    //                                         ->whereNotExists(function ($sub) {
+    //                                             $sub->select(DB::raw(1))
+    //                                                 ->from('master.mrconso as mrc2020')
+    //                                                 ->whereColumn('mrc2020.CODE', 'prs.KODE')
+    //                                                 ->where('mrc2020.SAB', 'ICD9CM_2020')
+    //                                                 ->whereNotIn('mrc2020.TTY', ['HT', 'PS']);
+    //                                         });
+    //                                 });
+    //                         });
+    //                 })
+    //                 ->where('prs.NOPEN', $kunjunganUtama->NOPEN)
+    //                 ->where('prs.STATUS', 1)
+    //                 ->get();
+
+    //         // DIAGNOSA / TINDAKAN PERAWAT
+    //         $diagnosaPerawatText = $getDiagPerawat
+    //             ->map(function ($item) {
+    //                 $kode = trim($item->KODE_DIAGNOSA ?? '');
+    //                 $nama = trim($item->NAMA_DIAGNOSA ?? '');
+
+    //                 if ($kode === '' && $nama === '') {
+    //                     return null;
+    //                 }
+
+    //                 return "{$nama} ({$kode})";
+    //             })
+    //             ->filter()
+    //             ->implode("\n");
+
+    //         // DIAGNOSA DOKTER ICD-9
+    //         $diagnosaDokterICD9Text = $getDiagPerawat
+    //             ->pluck('TINDAKAN')
+    //             ->filter(fn($item) => !empty(trim($item ?? '')))
+    //             ->map(fn($item) => "{$item}")
+    //             ->implode(", ");
+
+    //         // TERAPI DAN TINDAKAN
+    //             // TATALAKSANA AWAL
+    //                 // PERENCANAAN TERAPI
+    //                 $pt = DB::table('medicalrecord.rencana_terapi')
+    //                     ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+    //                     ->where('STATUS', 1)
+    //                     ->orderByDesc('ID')
+    //                     ->first();
+    //                 // HASIL LAPOR DPJP
+    //                 $hld = DB::table('medicalrecord.hasil_lapor_dpjp')
+    //                     ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+    //                     ->where('STATUS', 1)
+    //                     ->orderByDesc('ID')
+    //                     ->first();
+
+    //                 // Ambil isi field (sesuaikan nama kolom dengan tabel)
+    //                 $perencanaanTerapi = trim($pt->DESKRIPSI ?? '');
+    //                 $hasilLaporDPJP = trim($hld->DESKRIPSI ?? '');
+
+    //                 // ==========================================
+    //                 // SUSUN TEXT TERAPI
+    //                 // ==========================================
+    //                 $terapiText = implode("\n", [
+    //                     "• TATALAKSANA AWAL",
+    //                     $perencanaanTerapi,
+    //                     $hasilLaporDPJP,
+    //                     "",
+    //                     "• TATALAKSANA TAMBAHAN",
+    //                     "-"
+    //                 ]);
+
+    //         // KONDISI SAAT KELUAR RS & CARA KELUAR / PASIEN PULANG
+    //         $kondisi_cara_keluar = DB::table('layanan.pasien_pulang')
+    //             ->where('KUNJUNGAN', $kunjunganUtama->KUNJUNGAN)
+    //             ->where('STATUS', 1)
+    //             ->orderByDesc('ID')
+    //             ->first();
+
+    //         // KONDISI UMUM (TTV RANAP TERAKHIR SEBELUM PASIEN PULANG)
+    //         $kondisi_umum = DB::table('medicalrecord.tanda_vital')
+    //             ->where('KUNJUNGAN', $kunjunganUtama->KUNJUNGAN)
+    //             ->where('STATUS', 1)
+    //             ->orderByDesc('ID')
+    //             ->first();
+
+    //         // SKALA NYERI
+    //         $nyeri = DB::table('medicalrecord.penilaian_nyeri AS pn')
+    //             // ->join('pendaftaran.kunjungan AS pkrp', 'pkrp.NOMOR', '=', 'pn.KUNJUNGAN')
+    //             ->leftJoin('master.referensi AS mny', function ($join) {
+    //                 $join->on('pn.METODE', '=', 'mny.ID')->where('mny.JENIS', 71);
+    //             })
+    //             ->select('pn.NYERI', 'mny.DESKRIPSI AS METODE')
+    //             ->where('pn.KUNJUNGAN', $kunjunganUtama->KUNJUNGAN)
+    //             ->where('pn.STATUS', 1)
+    //             // ->where('pkrp.NOPEN', $kunjunganUtama)
+    //             ->orderByDesc('pn.ID')
+    //             ->first();
+
+    //         $nyeriText = '';
+    //         if ($nyeri) {
+    //             if ($nyeri->NYERI == 0) {
+    //                 $nyeriText = 'Tidak Ada';
+    //             } elseif ($nyeri->NYERI == 1) {
+    //                 $nyeriText = 'Ada, ' . ($nyeri->METODE ?? '');
+    //             }
+    //         } else {
+    //             $nyeriText = 'Tidak Ada';
+    //         }
+
+    //         // EDUKASI
+    //         $edukasiText = DB::table('medicalrecord.edukasi_emergency')
+    //             ->where('KUNJUNGAN', $kunjunganUtama->KUNJUNGAN)
+    //             ->where('STATUS', 1)
+    //             ->orderByDesc('ID')
+    //             ->value('EDUKASI');
+
+    //         /*
+    //          * PUSH VALUE INTO $OLD
+    //          */
+    //         $old->put('indikasi', $perencanaan_ri->INDIKASI ?? '');
+    //         $old->put('rps', $anamnesis->DESKRIPSI ?? '');
+    //         $old->put('rpd', $rpp->DESKRIPSI ?? '');
+    //         $old->put('rpm', $riwayatPenggunaanObatText);
+    //         $old->put('ra', $riwayatAlergiText);
+    //         $old->put('pemeriksaan_fisik', $pemeriksaanFisikText);
+    //         $old->put('diagnosa_utama', $diagUtamaText);
+    //         $old->put('diagnosa_sekunder', $diagSekunderText);
+    //         $old->put('diagnosa_dokter_icd10', $ketICD10Text);
+    //         $old->put('diagnosa_perawat', $diagnosaPerawatText);
+    //         $old->put('diagnosa_dokter_icd9', $diagnosaDokterICD9Text);
+    //         $old->put('terapi', $terapiText);
+    //         $old->put('kondisi_keluar', $kondisi_cara_keluar->KEADAAN);
+    //         $old->put('cara_keluar', $kondisi_cara_keluar->CARA);
+    //         $old->put('ku_td_up', (int) $kondisi_umum->SISTOLIK ?? '');
+    //         $old->put('ku_td_down', (int) $kondisi_umum->DISTOLIK ?? '');
+    //         $old->put('ku_nafas', (int) $kondisi_umum->FREKUENSI_NAFAS ?? '');
+    //         $old->put('ku_tk', (int) $kondisi_umum->TINGKAT_KESADARAN ?? '');
+    //         $old->put('ku_sn', $nyeriText);
+    //         $old->put('ku_nadi', (int) $kondisi_umum->FREKUENSI_NADI ?? '');
+    //         $old->put('ku_suhu', $kondisi_umum->SUHU ?? '');
+    //         $old->put('edukasi', $edukasiText ?? '');
+
+    //         // $old->put('perawat', $prosedurText);
+    //         // $old->put('ket_icd9', $ketICD9Text);
+
+    //         // if (empty($old->get('indikasi'))) {
+    //             // indikasi kosong
+    //         // }
+
+    //         // print_r($old->get('riwayat_alergi'));
+    //         // die();
+
+    //         // REFERENSI TINGKAT KESADARAN
+    //         $refTingkatKesadaran = DB::table('master.referensi as ref')
+    //                             ->select('ID','DESKRIPSI','SCORING')
+    //                             ->where('ref.JENIS', 179)
+    //                             ->where('ref.STATUS', 1)
+    //                             ->get();
+
+    //         /*
+    //          * Push ke Referensi
+    //          */
+    //         $ref = [
+    //             'tingkat_kesadaran' => $refTingkatKesadaran
+    //         ];
+
+    //         /*
+    //          * Pengambilan Data Tahap Final Resume Medis
+    //          */
+    //         $record = DB::table(self::TABLE)
+    //             ->where('kunjungan', $kunjungan)
+    //             ->where('status', 1)
+    //             ->orderByDesc('id')
+    //             ->first();
+
+    //         // ==========================================
+    //         // INFORMASI FINALISASI
+    //         // ==========================================
+
+    //         $olehNama = null;
+
+    //         if (!empty($record->oleh)) {
+
+    //             $olehNama = DB::table('aplikasi.pengguna as pe')
+    //                 ->where('pe.ID', $record->oleh)
+    //                 ->selectRaw(
+    //                     'master.getNamaLengkapPegawai(pe.NIP) AS NAMA'
+    //                 )
+    //                 ->value('NAMA');
+    //         }
+
+    //         $tglDifinalText = $record->tgl_difinal
+    //             ? Carbon::parse($record->tgl_difinal)
+    //                 ->timezone('Asia/Jakarta')
+    //                 ->format('d-m-Y H:i') . ' WIB'
+    //             : null;
+
+    //         if (!$record) {
+    //             return response()->json([
+    //                 'success' => true,
+    //                 'message' => 'Data Resume Medis belum tersedia.',
+    //                 'data' => null,
+    //                 'old' => $old,
+    //                 'ref' => $ref,
+    //             ]);
+    //         }
+
+    //         $data = [];
+
+    //         foreach (self::FIELDS as $field) {
+    //             $data[$field] = $record->{$field};
+    //         }
+
+    //         /*
+    //          * Status finalisasi.
+    //          * Disesuaikan dengan nama kolom final pada tabel.
+    //          * status_final digunakan oleh JavaScript Blade.
+    //          */
+    //         $data['status_final'] = (int) $record->final;
+    //         $data['final_at'] = $record->tgl_difinal;
+    //         $data['final_by'] = $record->oleh;
+
+    //         return response()->json([
+    //             'success' => true,
+    //             'message' => 'Data Resume Medis berhasil diambil.',
+    //             'data' => $data,
+    //             'old' => $old,
+    //             'ref' => $ref,
+    //             'status_final' => (int) ($record->final ?? 0),
+    //             'tgl_difinal' => $record->tgl_difinal ?? null,
+    //             'tgl_difinal_text' => $tglDifinalText,
+    //             'oleh' => $record->oleh ?? null,
+    //             'oleh_nama' => $olehNama,
+    //         ]);
+
+    //     } catch (Throwable $e) {
+
+    //         report($e);
+
+    //         return response()->json([
+    //             'success' => false,
+    //             'message' => 'Gagal mengambil data Resume Medis.',
+    //             'error' => config('app.debug') ? $e->getMessage() : null,
+    //         ], 500);
+    //     }
+    // }
+    public function getData($kunjungan)
+    {
+        try {
+
+            // 1. Ambil data pendaftaran dari kunjungan utama (Rawat Inap)
+            $kunjunganUtama = DB::table('pendaftaran.kunjungan as pk')
+                ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+                ->join('master.dokter as dr', function ($join) {
+                    $join->on('dr.ID', '=', 'pk.DPJP')
+                        ->where('dr.STATUS', 1);
+                })
+                ->where('pk.NOMOR', $kunjungan)
+                ->where('pk.STATUS', '!=', 0)
+                ->where('pp.STATUS', '!=', 0)
+                ->select(
+                    'pk.NOMOR as KUNJUNGAN',
+                    'pk.NOPEN',
+                    'pk.RUANGAN',
+                    'pp.NORM',
+                    'pp.TANGGAL as TANGGAL_PENDAFTARAN',
+                    'dr.NIP as NIP_DOKTER'
+                )
+                ->first();
+
+            // Pengamanan jika kunjungan utama tidak ditemukan
+            if (!$kunjunganUtama) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data kunjungan Rawat Inap tidak ditemukan.',
+                    'data' => null,
+                    'old' => collect(),
+                    'ref' => [],
+                ], 404);
+            }
+
+            // 2. Cari kunjungan Poli / Rawat Darurat H-1 sampai tanggal Rawat Inap
+            $kunjunganPoli = null;
+
+            if (!empty($kunjunganUtama->TANGGAL_PENDAFTARAN)) {
+
+                $tanggalUtama = Carbon::parse($kunjunganUtama->TANGGAL_PENDAFTARAN);
+
+                $tanggalAwal = $tanggalUtama->copy()->subDay();
+
+                $kunjunganPoli = DB::table('pendaftaran.kunjungan as pk')
+                    ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+                    ->join('master.ruangan as ru', 'ru.ID', '=', 'pk.RUANGAN')
+                    ->select('pk.*')
+                    ->where('pp.NORM', $kunjunganUtama->NORM)
+                    ->where('pp.STATUS', '!=', 0)
+                    ->where('pk.STATUS', '!=', 0)
+                    ->whereIn('ru.JENIS_KUNJUNGAN', [1, 2])
+                    ->whereBetween('pp.TANGGAL', [
+                        $tanggalAwal->format('Y-m-d H:i:s'),
+                        $tanggalUtama->format('Y-m-d H:i:s'),
+                    ])
+                    ->orderBy('pp.TANGGAL', 'DESC')
+                    ->orderBy('pk.NOMOR', 'DESC')
+                    // ->value('pk.NOMOR');
+                    ->first();
+            }
+
+            // Pengamanan jika kunjungan Poli / IGD tidak ditemukan
+            if (!$kunjunganPoli) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data kunjungan Poli / Rawat Darurat H-1 tidak ditemukan.',
+                    'data' => null,
+                    'old' => collect(),
+                    'ref' => [],
+                ], 404);
+            }
+
+            // VERIF RADAR / POLI
+            $isRadar = str_starts_with((string) ($kunjunganPoli->RUANGAN ?? ''), '10202');
+
+            /*
+            * Pengambilan Data Kebutuhan Resume Medis
+            */
+            // $old = (object) [];
+            $old = collect();
+
+            // INDIKASI
+            $perencanaan_ri = DB::table('medicalrecord.perencanaan_rawat_inap')
+                ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->first();
+
+            $triageATS = DB::table('medicalrecord.triage')
+                ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                ->whereIn('STATUS', [1, 2])
+                ->orderByDesc('ID')
+                ->first(['KRITERIA_TAMBAHAN']);
+
+            $mapIndikasiRawatInap = [
+                'ancaman_nyawa' => 'Mengancam nyawa, membahayakan diri dan orang lain/lingkungan',
+                'gangguan_jalan_napas' => 'Adanya gangguan pada jalan napas, pernapasan, dan sirkulasi',
+                'penurunan_kesadaran' => 'Adanya penurunan kesadaran',
+                'gangguan_hemodinamik' => 'Adanya gangguan hemodinamik',
+                'tindakan_segera' => 'Memerlukan tindakan segera',
+                'tidak_memenuhi_kriteria' => 'Tidak memenuhi kriteria Gawat Darurat',
+            ];
+
+            $rawIndikasi = $triageATS->KRITERIA_TAMBAHAN ?? null;
+
+            $kodeIndikasiTerpilih = is_array($rawIndikasi)
+                ? $rawIndikasi
+                : json_decode((string) $rawIndikasi, true);
+
+            $indikasiRawatInap = collect($mapIndikasiRawatInap)
+                ->filter(
+                    fn ($label, $kode) =>
+                        is_array($kodeIndikasiTerpilih)
+                        && in_array($kode, $kodeIndikasiTerpilih, true)
+                )
+                ->values()
+                ->implode(', ');
+
+            // RPS
+            if ($isRadar) {
+                $anamnesis = DB::table('medicalrecord.anamnesis')
+                    ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                    ->where('PENDAFTARAN', $kunjunganPoli->NOPEN)
+                    ->where('STATUS', 1)
+                    ->orderByDesc('ID')
+                    ->value('DESKRIPSI');
+            } else {
+                $anamnesis = DB::table('medicalrecord.cppt')
+                    ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                    ->where('JENIS', 1) // KHUSUS CPPT DOKTER
+                    ->where('STATUS', 1)
+                    ->orderByDesc('ID')
+                    ->value('SUBYEKTIF');
+            }
+
+            // RPD
+            $rpp = DB::table('medicalrecord.rpp')
+                ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->first();
+
+            // RIWAYAT PENGGUNAAN OBAT
+            $rpm = DB::table('medicalrecord.riwayat_pemberian_obat as rpo')
+                ->leftJoin('master.frekuensi_aturan_resep as far', function ($join) {
+                    $join->on('rpo.FREKUENSI', '=', 'far.ID')
+                        ->where('far.STATUS', 1);
+                })
+                ->leftJoin('master.referensi as ref_rute', function ($join) {
+                    $join->on('rpo.RUTE', '=', 'ref_rute.ID')
+                        ->where('ref_rute.JENIS', 217)
+                        ->where('ref_rute.STATUS', 1);
+                })
+                ->select(
+                    'rpo.*',
+                    'far.FREKUENSI as FREKUENSI_NAMA',
+                    'far.KETERANGAN as FREKUENSI_KETERANGAN',
+                    'ref_rute.DESKRIPSI as RUTE_NAMA'
+                )
+                ->where('rpo.KUNJUNGAN', $kunjunganPoli->NOMOR)
+                ->where('rpo.STATUS', 1)
+                ->get();
+
+            $riwayatPenggunaanObatText = $rpm->isNotEmpty()
+                ? $rpm->sortBy('ID')
+                    ->pluck('OBAT')
+                    ->filter(fn($item) => $item !== null && $item !== '')
+                    ->implode(', ')
+                : '';
+
+            // RIWAYAT ALERGI
+            $ra = DB::table('medicalrecord.riwayat_alergi as ra')
+                ->leftJoin('master.referensi as ref', function ($join) {
+                    $join->on('ra.JENIS', '=', 'ref.ID')
+                        ->where('ref.JENIS', 180)
+                        ->where('ref.STATUS', 1);
+                })
+                ->join('pendaftaran.kunjungan as pk', 'ra.KUNJUNGAN', '=', 'pk.NOMOR')
+                ->join('pendaftaran.pendaftaran as pp', 'pk.NOPEN', '=', 'pp.NOMOR')
+                ->leftJoin('master.ruangan as ru', 'ru.ID', '=', 'pk.RUANGAN')
+                ->leftJoin('aplikasi.pengguna as pe', 'pe.ID', '=', 'ra.OLEH')
+                ->select(
+                    'ra.*',
+                    'ref.DESKRIPSI as JENIS_ALERGI',
+                    'ru.DESKRIPSI as NAMA_RUANGAN',
+                    DB::raw('master.getNamaLengkapPegawai(pe.NIP) as NAMA_USER')
+                )
+                ->where('pp.NORM', $kunjunganUtama->NORM)
+                ->where('ra.STATUS', 1)
+                ->get();
+
+            $riwayatAlergiText = $ra->isNotEmpty()
+                ? $ra->sortBy('JENIS')
+                    ->map(function ($item) {
+                        $jenisAlergi = trim((string) ($item->JENIS_ALERGI ?? ''));
+                        $deskripsi = trim((string) ($item->DESKRIPSI ?? ''));
+
+                        if ($jenisAlergi === '' && $deskripsi === '') {
+                            return null;
+                        }
+
+                        return "{$jenisAlergi}: {$deskripsi}";
+                    })
+                    ->filter()
+                    ->implode("\n")
+                : '';
+
+            //STATUS REPRODUKSI
+            $statusReproduksiRow = DB::table('medicalrecord.sirmed_status_reproduksi')
+                ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->first([
+                    'KASUS_OBSTETRI_GINEKOLOGI',
+                    'STATUS_REPRODUKSI',
+                    'HPHT',
+                    'SIKLUS',
+                    'KB',
+                    'HAMIL_GRAVIDA',
+                    'HAMIL_PARITAS',
+                    'HAMIL_ABORTUS',
+                ]);
+
+            $statusReproduksiText = '';
+
+            if (
+                $statusReproduksiRow &&
+                (int) $statusReproduksiRow->KASUS_OBSTETRI_GINEKOLOGI === 2
+            ) {
+                $detail = match ((int) $statusReproduksiRow->STATUS_REPRODUKSI) {
+                    1 => 'Hamil'
+                        . ' (Gravida: ' . ($statusReproduksiRow->HAMIL_GRAVIDA ?: '-')
+                        . ', Paritas: ' . ($statusReproduksiRow->HAMIL_PARITAS ?: '-')
+                        . ', Abortus: ' . ($statusReproduksiRow->HAMIL_ABORTUS ?: '-') . ')',
+
+                    0 => 'Tidak Hamil',
+
+                    2 => 'HPHT: ' . ($statusReproduksiRow->HPHT ?: '-')
+                        . ', Siklus: ' . ($statusReproduksiRow->SIKLUS ?: '-'),
+
+                    3 => 'KB' . (
+                        !empty($statusReproduksiRow->KB)
+                            ? ': ' . $statusReproduksiRow->KB
+                            : ''
+                    ),
+
+                    default => '',
+                };
+
+                $statusReproduksiText = 'Kasus Obstetri Ginekologi' . ($detail !== '' ? '; ' . $detail : '');
+            }
+
+            // TANDA VITAL
+            $tandaVital = DB::table('medicalrecord.tanda_vital as ttv')
+                ->leftJoin('master.referensi as refKesadaran', function ($join) {
+                    // $join->on('ttv.TINGKAT_KESADARAN', '=', 'refKesadaran.SCORING')
+                    $join->on('ttv.TINGKAT_KESADARAN', '=', 'refKesadaran.ID')
+                        ->where('refKesadaran.JENIS', 179)
+                        ->where('refKesadaran.STATUS', 1);
+                })
+                ->select(
+                    'ttv.*',
+                    'refKesadaran.DESKRIPSI as DESKRIPSI_TINGKAT_KESADARAN'
+                )
+                ->where('ttv.KUNJUNGAN', $kunjunganPoli->NOMOR)
+                ->where('ttv.STATUS', 1)
+                // ->orderByDesc('ttv.ID')
+                ->orderBy('ttv.ID', 'asc')
+                ->first();
+
+            // FORMAT TANDA VITAL
+            $ttvText = '';
+
+            if ($tandaVital) {
+                $ttv = $tandaVital;
+
+                $frekuensiNadiCB = match ((int) ($ttv->FREKUENSI_NADI_CB ?? 0)) {
+                    1 => 'Reguler',
+                    2 => 'Ireguler',
+                    default => '',
+                };
+
+                $frekuensiNafasCB = match ((int) ($ttv->FREKUENSI_NAFAS_CB ?? 0)) {
+                    1 => 'Simetris',
+                    2 => 'Asimetris',
+                    default => '',
+                };
+
+                $jalanNafas = match ((int) ($ttv->JALAN_NAFAS ?? 0)) {
+                    1 => 'Paten',
+                    2 => 'Obstruksi Parsial',
+                    3 => 'Obstruksi Total',
+                    default => '',
+                };
+
+                $alatBantuNafas = match ((int) ($ttv->ALAT_BANTU_NAFAS ?? -1)) {
+                    0 => 'Tidak',
+                    1 => 'Ya',
+                    default => '',
+                };
+
+                $kulit = match ((int) ($ttv->KULIT ?? 0)) {
+                    1 => 'Normal',
+                    2 => 'Jaundice',
+                    3 => 'Akral Dingin',
+                    4 => 'Sianotik',
+                    5 => 'Berkeringat',
+                    default => 'Normal',
+                };
+
+                $pupil = match ((int) ($ttv->PUPIL ?? 0)) {
+                    1 => 'Isokor',
+                    2 => 'Anisokor',
+                    default => '',
+                };
+
+                $gcs = ($ttv->GCS ?? null) !== null
+                    ? rtrim(rtrim(number_format((float) $ttv->GCS, 2, '.', ''), '0'), '.')
+                    : '';
+
+                $eye = $ttv->EYE ?? '';
+                $motorik = $ttv->MOTORIK ?? '';
+                $verbal = $ttv->VERBAL ?? '';
+
+                $gcsDetail = "E/{$eye} M/{$motorik} V/{$verbal}";
+
+                $sistolik = $ttv->SISTOLIK ?? null;
+                $distolik = $ttv->DISTOLIK ?? null;
+
+                $tekananDarah = ($sistolik !== null && $distolik !== null)
+                    ? number_format((float) $sistolik, 0) . '/' . number_format((float) $distolik, 0) . ' mmHg'
+                    : '';
+
+                $suhu = ($ttv->SUHU ?? null) !== null
+                    ? "{$ttv->SUHU} °C"
+                    : '';
+
+                $spo2 = ($ttv->SATURASI_O2 ?? null) !== null
+                    ? number_format((float)$ttv->SATURASI_O2, 0) . " %"
+                    : '';
+
+                $frekuensiNadi = ($ttv->FREKUENSI_NADI ?? null) !== null
+                    ? number_format((float) $ttv->FREKUENSI_NADI) . " x/menit"
+                    : '';
+
+                if ($frekuensiNadiCB !== '') {
+                    $frekuensiNadi .= " ({$frekuensiNadiCB})";
+                }
+
+                $frekuensiNafas = ($ttv->FREKUENSI_NAFAS ?? null) !== null
+                    ? number_format((float) $ttv->FREKUENSI_NAFAS) . " x/menit"
+                    : '';
+
+                if ($frekuensiNafasCB !== '') {
+                    $frekuensiNafas .= " ({$frekuensiNafasCB})";
+                }
+
+                $diameterPupilUp = $ttv->DIAMETER_PUPIL_UP ?? null;
+                $diameterPupilDown = $ttv->DIAMETER_PUPIL_DOWN ?? null;
+
+                $diameterPupil = ($diameterPupilUp !== null && $diameterPupilDown !== null)
+                    ? "{$diameterPupilUp}mm/{$diameterPupilDown}mm"
+                    : '';
+
+                $rcUp = $ttv->RC_UP ?? null;
+                $rcDown = $ttv->RC_DOWN ?? null;
+
+                $rc = ($rcUp !== null && $rcDown !== null)
+                    ? "{$rcUp}/{$rcDown}"
+                    : '';
+
+                $pupilDetail = implode(', ', array_filter([
+                    $pupil,
+                    $diameterPupil,
+                    $rc !== '' ? "RC : {$rc}" : null,
+                ], fn ($value) => $value !== null && trim((string) $value) !== ''));
+
+                $keadaanUmum = $ttv->KEADAAN_UMUM ?? '';
+                // $deskripsiKesadaran = $ttv->DESKRIPSI_TINGKAT_KESADARAN ?? '';
+                $deskripsiKesadaran = $tandaVital->DESKRIPSI_TINGKAT_KESADARAN ?? '';
+                $vas = $ttv->VAS ?? '';
+
+                $ttvLines = [
+                    "Keadaan Umum : {$keadaanUmum}",
+                    "Tingkat Kesadaran : {$deskripsiKesadaran}",
+                    "GCS : {$gcs} ({$gcsDetail}), VAS : {$vas}",
+                    "Tekanan Darah : {$tekananDarah}",
+                    "Suhu : {$suhu}",
+                    "Spo2 : {$spo2}",
+                    "Frekuensi Nadi : {$frekuensiNadi}",
+                    "Frekuensi Nafas : {$frekuensiNafas}",
+                    "Jalan Nafas : {$jalanNafas}",
+                    "Pupil : {$pupilDetail}",
+                    "Kulit : {$kulit}",
+                    "Alat Bantu Nafas : {$alatBantuNafas}",
+                ];
+
+                $ttvText = implode("\n", $ttvLines);
+            }
+
+            // PEMERIKSAAN FISIK
+            $pemeriksaanFisikText = $ttvText;
+            if ($isRadar) {
+                $pemeriksaanFisik = DB::table('medicalrecord.pemeriksaan_fisik')
+                    ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                    ->where('PENDAFTARAN', $kunjunganPoli->NOPEN)
+                    ->where('STATUS', 1)
+                    ->orderByDesc('ID')
+                    ->first();
+                if ($pemeriksaanFisik) {
+                    $fisikText = collect((array) $pemeriksaanFisik)
+                        ->except([
+                            'ID',
+                            'KUNJUNGAN',
+                            'PENDAFTARAN',
+                            'TANGGAL',
+                            'OLEH',
+                            'STATUS',
+                        ])
+                        ->filter(function ($value) {
+                            return $value !== null && $value !== '';
+                        })
+                        ->map(function ($value, $key) {
+                            return "{$value}";
+                        })
+                        ->implode("\n");
+
+                    if ($fisikText !== '') {
+                        $pemeriksaanFisikText .= ($pemeriksaanFisikText !== '' ? "\n\n" : '')
+                            . "PEMERIKSAAN FISIK\n"
+                            . $fisikText;
+                    }
+                }
+            } else {
+                $pemeriksaanFisik = DB::table('medicalrecord.cppt')
+                    ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                    ->where('JENIS', 1) // KHUSUS CPPT DOKTER
+                    ->where('STATUS', 1)
+                    ->orderByDesc('ID')
+                    ->value('OBYEKTIF');
+                $pemeriksaanFisikText = $pemeriksaanFisik; // MURNI PEMERIKSAAN FISIK DARI CPPT OBYEKTIF
+            }
+
+
+            // GET DIAGNOSA DOKTER
+            $getDiagnosa = DB::table('medicalrecord.diagnosa as diag')
+                ->select(
+                    'diag.ID',
+                    'diag.DIAGNOSA',
+                    DB::raw("CASE WHEN diag.UTAMA = 1 THEN 'UTAMA' ELSE 'SEKUNDER' END AS UTAMA"),
+                    'diag.KODE as KODE_DIAGNOSA',
+                    'mrc.STR as NAMA_DIAGNOSA'
+                )
+                ->leftJoin('master.mrconso as mrc', function ($join) {
+                    $join->on('diag.KODE', '=', 'mrc.CODE')
+                        ->whereNotIn('mrc.TTY', ['HT', 'PS'])
+                        ->where(function ($q) {
+
+                            // PRIORITAS ICD10_2020
+                            $q->where('mrc.SAB', 'ICD10_2020')
+
+                                // FALLBACK ICD10_1998
+                                // hanya jika ICD10_2020 tidak ada
+                                ->orWhere(function ($q) {
+                                    $q->where('mrc.SAB', 'ICD10_1998')
+                                        ->whereNotExists(function ($sub) {
+                                            $sub->select(DB::raw(1))
+                                                ->from('master.mrconso as mrc2020')
+                                                ->whereColumn('mrc2020.CODE', 'diag.KODE')
+                                                ->where('mrc2020.SAB', 'ICD10_2020')
+                                                ->whereNotIn('mrc2020.TTY', ['HT', 'PS']);
+                                        });
+                                });
+                        });
+                })
+                ->where('diag.NOPEN', $kunjunganUtama->NOPEN)
+                ->where('diag.STATUS', 1)
+                ->get();
+
+            // DIAGNOSA UTAMA
+            $diagUtamaText = $getDiagnosa
+                ->where('UTAMA', 'UTAMA')
+                ->sortBy('ID')
+                ->map(function ($item) {
+                    $kode = trim((string) ($item->KODE_DIAGNOSA ?? ''));
+                    $nama = trim((string) ($item->NAMA_DIAGNOSA ?? ''));
+
+                    if ($kode === '' && $nama === '') {
+                        return null;
+                    }
+
+                    return "{$nama} ({$kode})";
+                })
+                ->filter()
+                ->implode("\n");
+
+            // DIAGNOSA SEKUNDER
+            $diagSekunderText = $getDiagnosa
+                ->where('UTAMA', 'SEKUNDER')
+                ->sortBy('ID')
+                ->map(function ($item) {
+                    $kode = trim((string) ($item->KODE_DIAGNOSA ?? ''));
+                    $nama = trim((string) ($item->NAMA_DIAGNOSA ?? ''));
+
+                    if ($kode === '' && $nama === '') {
+                        return null;
+                    }
+
+                    return "{$nama} ({$kode})";
+                })
+                ->filter()
+                ->implode("\n");
+
+            // KETERANGAN ICD-10
+            $ketICD10Text = $getDiagnosa
+                ->sortBy('ID')
+                ->map(function ($item) {
+                    $diagnosa = trim((string) ($item->DIAGNOSA ?? ''));
+
+                    return $diagnosa !== ''
+                        ? "{$diagnosa}"
+                        : null;
+                })
+                ->filter()
+                ->implode(", ");
+
+            // DIAGNOSA PERAWAT
+            $getDiagPerawat = DB::table('medicalrecord.prosedur as prs')
+                ->select(
+                    'prs.ID',
+                    'prs.TINDAKAN',
+                    'prs.KODE as KODE_DIAGNOSA',
+                    'mrc.STR as NAMA_DIAGNOSA'
+                )
+                ->leftJoin('master.mrconso as mrc', function ($join) {
+                    $join->on('prs.KODE', '=', 'mrc.CODE')
+                        ->whereNotIn('mrc.TTY', ['HT', 'PS'])
+                        ->where(function ($q) {
+
+                            // PRIORITAS ICD9CM_2020
+                            $q->where('mrc.SAB', 'ICD9CM_2020')
+
+                                // FALLBACK ICD_9CM_2010
+                                // hanya jika ICD9CM_2020 tidak ada
+                                ->orWhere(function ($q) {
+                                    $q->where('mrc.SAB', 'ICD_9CM_2010')
+                                        ->whereNotExists(function ($sub) {
+                                            $sub->select(DB::raw(1))
+                                                ->from('master.mrconso as mrc2020')
+                                                ->whereColumn('mrc2020.CODE', 'prs.KODE')
+                                                ->where('mrc2020.SAB', 'ICD9CM_2020')
+                                                ->whereNotIn('mrc2020.TTY', ['HT', 'PS']);
+                                        });
+                                });
+                        });
+                })
+                ->where('prs.NOPEN', $kunjunganUtama->NOPEN)
+                ->where('prs.STATUS', 1)
+                ->get();
+
+            // DIAGNOSA / TINDAKAN PERAWAT
+            $diagnosaPerawatText = $getDiagPerawat
+                ->map(function ($item) {
+                    $kode = trim((string) ($item->KODE_DIAGNOSA ?? ''));
+                    $nama = trim((string) ($item->NAMA_DIAGNOSA ?? ''));
+
+                    if ($kode === '' && $nama === '') {
+                        return null;
+                    }
+
+                    return "{$nama} ({$kode})";
+                })
+                ->filter()
+                ->implode("\n");
+
+            // DIAGNOSA DOKTER ICD-9
+            $diagnosaDokterICD9Text = $getDiagPerawat
+                ->pluck('TINDAKAN')
+                ->filter(fn($item) => !empty(trim((string) ($item ?? ''))))
+                ->map(fn($item) => "{$item}")
+                ->implode(", ");
+
+            // TERAPI DAN TINDAKAN
+            if ($isRadar) {
+                // TATALAKSANA AWAL
+                // PERENCANAAN TERAPI
+                $pt = DB::table('medicalrecord.rencana_terapi')
+                    ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                    ->where('STATUS', 1)
+                    ->orderByDesc('ID')
+                    ->first();
+
+                // HASIL LAPOR DPJP
+                $hld = DB::table('medicalrecord.hasil_lapor_dpjp')
+                    ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                    ->where('STATUS', 1)
+                    ->orderByDesc('ID')
+                    ->first();
+
+                // Ambil isi field (sesuaikan nama kolom dengan tabel)
+                $perencanaanTerapi = trim((string) ($pt->DESKRIPSI ?? ''));
+                $hasilLaporDPJP = trim((string) ($hld->DESKRIPSI ?? ''));
+
+                // SUSUN TEXT TERAPI
+                $terapiText = implode("\n", [
+                    // "• TATALAKSANA AWAL",
+                    $perencanaanTerapi,
+                    "",
+                    "",
+                    $hasilLaporDPJP,
+                    "",
+                    // "• TATALAKSANA TAMBAHAN",
+                    // "-"
+                ]);
+            } else {
+                $terapiText = DB::table('medicalrecord.cppt')
+                    ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                    ->where('JENIS', 1) // KHUSUS CPPT DOKTER
+                    ->where('STATUS', 1)
+                    ->orderByDesc('ID')
+                    ->value('PLANNING');
+            }
+
+            // KONDISI SAAT KELUAR RS & CARA KELUAR / PASIEN PULANG
+            $kondisi_cara_keluar = DB::table('layanan.pasien_pulang')
+                ->where('KUNJUNGAN', $kunjunganUtama->KUNJUNGAN)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->first();
+
+            // KONDISI UMUM (TTV RANAP TERAKHIR SEBELUM PASIEN PULANG)
+            $kondisi_umum = DB::table('medicalrecord.tanda_vital')
+                ->where('KUNJUNGAN', $kunjunganUtama->KUNJUNGAN)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->first();
+
+            // SKALA NYERI
+            $nyeri = DB::table('medicalrecord.penilaian_nyeri AS pn')
+                // ->join('pendaftaran.kunjungan AS pkrp', 'pkrp.NOMOR', '=', 'pn.KUNJUNGAN')
+                ->leftJoin('master.referensi AS mny', function ($join) {
+                    $join->on('pn.METODE', '=', 'mny.ID')
+                        ->where('mny.JENIS', 71);
+                })
+                ->select('pn.NYERI', 'mny.DESKRIPSI AS METODE')
+                ->where('pn.KUNJUNGAN', $kunjunganUtama->KUNJUNGAN)
+                ->where('pn.STATUS', 1)
+                // ->where('pkrp.NOPEN', $kunjunganUtama)
+                ->orderByDesc('pn.ID')
+                ->first();
+
+            $nyeriText = '';
+
+            if ($nyeri) {
+                if (($nyeri->NYERI ?? null) == 0) {
+                    $nyeriText = 'Tidak Ada';
+                } elseif (($nyeri->NYERI ?? null) == 1) {
+                    $nyeriText = 'Ada, ' . ($nyeri->METODE ?? '');
+                }
+            } else {
+                $nyeriText = 'Tidak Ada';
+            }
+
+            // EDUKASI
+            $edukasiText = DB::table('medicalrecord.edukasi_emergency')
+                ->where('KUNJUNGAN', $kunjunganUtama->KUNJUNGAN)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->value('EDUKASI');
+
+            /*
+            * PUSH VALUE INTO $OLD
+            */
+            // $old->put('indikasi', $perencanaan_ri->INDIKASI ?? '');
+            $old->put('indikasi', $indikasiRawatInap);
+            $rpsText = trim((string) ($anamnesis ?? ''));
+
+            if ($statusReproduksiText !== '') {
+                $rpsText .= ($rpsText !== '' ? "\n\n" : '')
+                    . 'STATUS REPRODUKSI ' . "\n"
+                    . $statusReproduksiText;
+            }
+
+            $old->put('rps', $rpsText);
+            $old->put('rpd', $rpp->DESKRIPSI ?? '');
+            $old->put('rpm', $riwayatPenggunaanObatText);
+            $old->put('ra', $riwayatAlergiText);
+            $old->put('pemeriksaan_fisik', $pemeriksaanFisikText);
+            $old->put('diagnosa_utama', $diagUtamaText);
+            $old->put('diagnosa_sekunder', $diagSekunderText);
+            $old->put('diagnosa_dokter_icd10', $ketICD10Text);
+            $old->put('diagnosa_perawat', $diagnosaPerawatText);
+            $old->put('diagnosa_dokter_icd9', $diagnosaDokterICD9Text);
+            $old->put('terapi', $terapiText);
+
+            // Pengamanan kondisi pasien pulang
+            $old->put('kondisi_keluar', $kondisi_cara_keluar->KEADAAN ?? '');
+            $old->put('cara_keluar', $kondisi_cara_keluar->CARA ?? '');
+
+            // Pengamanan nilai TTV rawat inap
+            $old->put('ku_td_up', isset($kondisi_umum->SISTOLIK) ? (int) $kondisi_umum->SISTOLIK : '');
+            $old->put('ku_td_down', isset($kondisi_umum->DISTOLIK) ? (int) $kondisi_umum->DISTOLIK : '');
+            $old->put('ku_nafas', isset($kondisi_umum->FREKUENSI_NAFAS) ? (int) $kondisi_umum->FREKUENSI_NAFAS : '');
+            $old->put('ku_tk', isset($kondisi_umum->TINGKAT_KESADARAN) ? (int) $kondisi_umum->TINGKAT_KESADARAN : '');
+            $old->put('ku_sn', $nyeriText);
+            $old->put('ku_nadi', isset($kondisi_umum->FREKUENSI_NADI) ? (int) $kondisi_umum->FREKUENSI_NADI : '');
+            $old->put('ku_suhu', $kondisi_umum->SUHU ?? '');
+            $old->put('edukasi', $edukasiText ?? '');
+
+            // $old->put('perawat', $prosedurText);
+            // $old->put('ket_icd9', $ketICD9Text);
+
+            // if (empty($old->get('indikasi'))) {
+            // indikasi kosong
+            // }
+
+            // print_r($old->get('riwayat_alergi'));
+            // die();
+
+            // REFERENSI TINGKAT KESADARAN
+            $refTingkatKesadaran = DB::table('master.referensi as ref')
+                ->select('ID', 'DESKRIPSI', 'SCORING')
+                ->where('ref.JENIS', 179)
+                ->where('ref.STATUS', 1)
+                ->get();
+
+            /*
+            * Push ke Referensi
+            */
+            $ref = [
+                'tingkat_kesadaran' => $refTingkatKesadaran
+            ];
+
+            /*
+            * Pengambilan Data Tahap Final Resume Medis
+            */
+            $record = DB::table(self::TABLE)
+                ->where('kunjungan', $kunjungan)
+                ->where('status', 1)
+                ->orderByDesc('id')
+                ->first();
+
+            // Jika data Resume Medis belum tersedia
+            if (!$record) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Data Resume Medis belum tersedia.',
+                    'data' => null,
+                    'old' => $old,
+                    'ref' => $ref,
+                    'status_final' => 0,
+                    'tgl_difinal' => null,
+                    'tgl_difinal_text' => null,
+                    'oleh' => null,
+                    'oleh_nama' => null,
+                ]);
+            }
+
+            // ==========================================
+            // INFORMASI FINALISASI
+            // ==========================================
+
+            $olehNama = null;
+
+            if (!empty($record->oleh)) {
+
+                $olehNama = DB::table('aplikasi.pengguna as pe')
+                    ->where('pe.ID', $record->oleh)
+                    ->selectRaw(
+                        'master.getNamaLengkapPegawai(pe.NIP) AS NAMA'
+                    )
+                    ->value('NAMA');
+            }
+
+            $tglDifinalText = !empty($record->tgl_difinal)
+                ? Carbon::parse($record->tgl_difinal)
+                    ->timezone('Asia/Jakarta')
+                    ->format('d-m-Y H:i') . ' WIB'
+                : null;
+
+            $data = [];
+
+            foreach (self::FIELDS as $field) {
+                $data[$field] = $record->{$field} ?? null;
+            }
+
+            /*
+            * Status finalisasi.
+            * Disesuaikan dengan nama kolom final pada tabel.
+            * status_final digunakan oleh JavaScript Blade.
+            */
+            $data['status_final'] = (int) ($record->final ?? 0);
+            $data['final_at'] = $record->tgl_difinal ?? null;
+            $data['final_by'] = $record->oleh ?? null;
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Data Resume Medis berhasil diambil.',
+                'data' => $data,
+                'old' => $old,
+                'ref' => $ref,
+                'status_final' => (int) ($record->final ?? 0),
+                'tgl_difinal' => $record->tgl_difinal ?? null,
+                'tgl_difinal_text' => $tglDifinalText,
+                'oleh' => $record->oleh ?? null,
+                'oleh_nama' => $olehNama,
+            ]);
+
+        } catch (Throwable $e) {
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengambil data Resume Medis.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    // verif tingkat kesadaran
+    public function verifTingkatKesadaran()
+    {
+        // =========================================================
+        // 1. AMBIL SELURUH RESUME RAWAT INAP AKTIF
+        // =========================================================
+        $resumeRanapList = DB::table(self::TABLE)
+            ->where('status', 1)
+            ->orderBy('id', 'ASC')
+            ->get();
+
+        $hasilTidakSesuai = [];
+        $totalDiperiksa = 0;
+        $totalSesuai = 0;
+        $totalTidakSesuai = 0;
+
+        // Normalisasi teks untuk perbandingan
+        $normalize = function ($value) {
+            if ($value === null) {
+                return null;
+            }
+
+            $value = trim((string) $value);
+            $value = preg_replace('/\s+/', ' ', $value);
+
+            return mb_strtolower($value);
+        };
+
+        // =========================================================
+        // 2. LOOPING SELURUH RESUME RAWAT INAP
+        // =========================================================
+        foreach ($resumeRanapList as $resumeRanap) {
+
+            $totalDiperiksa++;
+
+            $kunjungan = $resumeRanap->kunjungan;
+
+            // -----------------------------------------------------
+            // 2A. DATA KUNJUNGAN UTAMA RAWAT INAP
+            // -----------------------------------------------------
+            $kunjunganUtama = DB::table('pendaftaran.kunjungan as pk')
+                ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+                ->where('pk.NOMOR', (string)$kunjungan)
+                ->where('pk.STATUS', '!=', 0)
+                ->where('pp.STATUS', '!=', 0)
+                ->select(
+                    'pk.NOMOR as KUNJUNGAN',
+                    'pk.NOPEN',
+                    'pk.RUANGAN',
+                    'pp.NORM',
+                    'pp.TANGGAL as TANGGAL_PENDAFTARAN'
+                )
+                ->first();
+
+            // Kunjungan utama tidak ditemukan
+            if (!$kunjunganUtama) {
+                $totalTidakSesuai++;
+
+                $hasilTidakSesuai[] = [
+                    'id_resume' => $resumeRanap->id,
+                    'kunjungan' => (string) $kunjungan,
+                    'norm' => null,
+                    'tanggal_ranap' => null,
+                    'kunjungan_poli_igd' => null,
+                    'ttv_id' => null,
+                    'tingkat_kesadaran_resume' => null,
+                    'tingkat_kesadaran_ttv' => null,
+                    'sesuai' => false,
+                    'alasan' => 'Kunjungan Rawat Inap tidak ditemukan',
+                    'pemeriksaan_fisik' => $resumeRanap->pemeriksaan_fisik,
+                ];
+
+                continue;
+            }
+
+
+            // -----------------------------------------------------
+            // 2B. CARI KUNJUNGAN POLI / IGD H-1
+            // -----------------------------------------------------
+            $kunjunganPoli = null;
+
+            if (!empty($kunjunganUtama->TANGGAL_PENDAFTARAN)) {
+
+                $tanggalUtama = Carbon::parse(
+                    $kunjunganUtama->TANGGAL_PENDAFTARAN
+                );
+
+                $tanggalAwal = $tanggalUtama->copy()->subDay();
+
+                $kunjunganPoli = DB::table('pendaftaran.kunjungan as pk')
+                    ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+                    ->join('master.ruangan as ru', 'ru.ID', '=', 'pk.RUANGAN')
+                    ->select('pk.*', 'pp.TANGGAL as TANGGAL_PENDAFTARAN')
+                    ->where('pp.NORM', (string) $kunjunganUtama->NORM)
+                    ->where('pp.STATUS', '!=', 0)
+                    ->where('pk.STATUS', '!=', 0)
+                    ->whereIn('ru.JENIS_KUNJUNGAN', [1, 2])
+                    ->whereBetween('pp.TANGGAL', [
+                        $tanggalAwal->format('Y-m-d H:i:s'),
+                        $tanggalUtama->format('Y-m-d H:i:s'),
+                    ])
+                    ->orderBy('pp.TANGGAL', 'DESC')
+                    ->orderBy('pk.NOMOR', 'DESC')
+                    ->first();
+            }
+
+            // Kunjungan Poli / IGD tidak ditemukan
+            if (!$kunjunganPoli) {
+
+                $totalTidakSesuai++;
+
+                $hasilTidakSesuai[] = [
+                    'id_resume' => $resumeRanap->id,
+                    'kunjungan' => (string)$kunjungan,
+                    'norm' => $kunjunganUtama->NORM,
+                    'tanggal_ranap' => $kunjunganUtama->TANGGAL_PENDAFTARAN,
+                    'kunjungan_poli_igd' => null,
+                    'ttv_id' => null,
+                    'tingkat_kesadaran_resume' => null,
+                    'tingkat_kesadaran_ttv' => null,
+                    'sesuai' => false,
+                    'alasan' => 'Kunjungan Poli / IGD H-1 tidak ditemukan',
+                    'pemeriksaan_fisik' => $resumeRanap->pemeriksaan_fisik,
+                ];
+
+                continue;
+            }
+
+
+            // -----------------------------------------------------
+            // 2C. AMBIL TTV PERTAMA (ID ASC, STATUS = 1)
+            // -----------------------------------------------------
+            $tandaVital = DB::table('medicalrecord.tanda_vital as ttv')
+                ->leftJoin('master.referensi as refKesadaran', function ($join) {
+                    $join->on(
+                        'ttv.TINGKAT_KESADARAN',
+                        '=',
+                        'refKesadaran.ID'
+                    )
+                        ->where('refKesadaran.JENIS', 179)
+                        ->where('refKesadaran.STATUS', 1);
+                })
+                ->select(
+                    'ttv.ID',
+                    'ttv.KUNJUNGAN',
+                    'ttv.TINGKAT_KESADARAN',
+                    'refKesadaran.DESKRIPSI as DESKRIPSI_TINGKAT_KESADARAN'
+                )
+                ->where('ttv.KUNJUNGAN', (string) $kunjunganPoli->NOMOR)
+                ->where('ttv.STATUS', 1)
+                ->orderBy('ttv.ID', 'ASC')
+                ->first();
+
+
+            // -----------------------------------------------------
+            // 2D. EKSTRAK TINGKAT KESADARAN DARI RESUME
+            // -----------------------------------------------------
+            $tingkatKesadaranResume = null;
+
+            $pemeriksaanFisik = (string) (
+                $resumeRanap->pemeriksaan_fisik ?? ''
+            );
+
+            if (preg_match(
+                '/Tingkat\s*Kesadaran\s*:\s*(.*?)(?:\r?\n|$)/i',
+                $pemeriksaanFisik,
+                $matches
+            )) {
+                $tingkatKesadaranResume = trim($matches[1]);
+            }
+
+
+            // -----------------------------------------------------
+            // 2E. NILAI TINGKAT KESADARAN DARI TTV
+            // -----------------------------------------------------
+            $tingkatKesadaranTTV =
+                $tandaVital->DESKRIPSI_TINGKAT_KESADARAN ?? null;
+
+
+            // -----------------------------------------------------
+            // 2F. BANDINGKAN
+            // -----------------------------------------------------
+            $nilaiResume = $normalize($tingkatKesadaranResume);
+            $nilaiTTV = $normalize($tingkatKesadaranTTV);
+
+            $sesuai = (
+                $nilaiResume !== null &&
+                $nilaiTTV !== null &&
+                $nilaiResume === $nilaiTTV
+            );
+
+
+            // -----------------------------------------------------
+            // 2G. SIMPAN YANG TIDAK SESUAI SAJA
+            // -----------------------------------------------------
+            if ($sesuai) {
+
+                $totalSesuai++;
+
+            } else {
+
+                $totalTidakSesuai++;
+
+                $alasan = 'Tingkat Kesadaran tidak sesuai';
+
+                if (!$tingkatKesadaranResume) {
+                    $alasan = 'Tingkat Kesadaran tidak ditemukan pada Resume';
+                } elseif (!$tingkatKesadaranTTV) {
+                    $alasan = 'Tingkat Kesadaran TTV tidak ditemukan';
+                }
+
+                $hasilTidakSesuai[] = [
+                    'id_resume' => $resumeRanap->id,
+                    'kunjungan' => (string)$kunjungan,
+                    'norm' => $kunjunganUtama->NORM,
+                    'tanggal_ranap' => $kunjunganUtama->TANGGAL_PENDAFTARAN,
+
+                    'kunjungan_poli_igd' => (string) $kunjunganPoli->NOMOR,
+
+                    'ttv_id' => $tandaVital->ID ?? null,
+                    'tingkat_kesadaran_id_ttv' =>
+                        $tandaVital->TINGKAT_KESADARAN ?? null,
+
+                    'tingkat_kesadaran_resume' => $tingkatKesadaranResume,
+                    'tingkat_kesadaran_ttv' => $tingkatKesadaranTTV,
+
+                    'sesuai' => false,
+                    'alasan' => $alasan,
+
+                    'pemeriksaan_fisik' => $pemeriksaanFisik,
+                ];
+            }
+        }
+
+
+        // =========================================================
+        // 3. RESPONSE HASIL AUDIT
+        // =========================================================
+        return response()->json([
+            'success' => true,
+
+            'summary' => [
+                'total_resume_diperiksa' => $totalDiperiksa,
+                'total_sesuai' => $totalSesuai,
+                'total_tidak_sesuai' => $totalTidakSesuai,
+            ],
+
+            'data' => $hasilTidakSesuai,
+        ]);
+    }
+
+    /**
+     * ==========================================================
+     * SIMPAN DATA / FINALISASI RESUME MEDIS
+     * ==========================================================
+     *
+     * POST:
+     * /api/v2/emr/resume/ranap/{kunjungan}/simpan
+     *
+     * finalisasi = 0 -> Simpan biasa
+     * finalisasi = 1 -> Simpan sekaligus finalisasi
+     */
+    public function simpanData(Request $request, $kunjungan)
+    {
+        /*
+         * Pengguna yang melakukan penyimpanan harus terautentikasi.
+         * Kolom oleh pada tabel tidak boleh NULL.
+         */
+        $userId = Auth::id();
+
+        if (!$userId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi pengguna tidak ditemukan. Silakan login kembali.',
+            ], 401);
+        }
+
+        /*
+         * Validasi data.
+         * Aturan disesuaikan dengan tipe kolom tabel.
+         */
+        $validated = $request->validate([
+
+            'indikasi' => 'nullable|string',
+            'rps' => 'nullable|string',
+            'rpd' => 'nullable|string',
+            'rpm' => 'nullable|string',
+            'ra' => 'nullable|string',
+            'pemeriksaan_fisik' => 'nullable|string',
+
+            'diagnosa_utama' => 'nullable|string',
+            'diagnosa_sekunder' => 'nullable|string',
+            'diagnosa_dokter_icd10' => 'nullable|string',
+            'diagnosa_perawat' => 'nullable|string',
+            'diagnosa_dokter_icd9' => 'nullable|string',
+
+            'terapi' => 'nullable|string',
+
+            'kondisi_keluar' => 'nullable|integer|in:1,2,3,4,5,6,7',
+            'cara_keluar' => 'nullable|integer|in:1,2,3,4,5,6,7',
+
+            'ku_td_up' => 'nullable|integer|min:0',
+            'ku_td_down' => 'nullable|integer|min:0',
+            'ku_nafas' => 'nullable|integer|min:0',
+            'ku_tk' => 'nullable|integer|min:0',
+            'ku_sn' => 'nullable|string',
+            'ku_nadi' => 'nullable|integer|min:0',
+            'ku_suhu' => 'nullable|numeric',
+
+            'layanan_lanjutan' => 'nullable|integer|in:1,2,3,4,5',
+
+            'edukasi' => 'nullable|string',
+
+            'finalisasi' => 'nullable|boolean',
+
+        ]);
+
+        $finalisasi = $request->boolean('finalisasi');
+
+        $now = Carbon::now('Asia/Jakarta');
+
+        /*
+         * Ambil hanya field yang memang ada pada tabel.
+         */
+        $payload = [];
+
+        foreach (self::FIELDS as $field) {
+            $payload[$field] = $validated[$field] ?? null;
+        }
+
+        try {
+
+            $result = DB::transaction(function () use (
+                $kunjungan,
+                $payload,
+                $finalisasi,
+                $now,
+                $userId
+            ) {
+
+                /*
+                 * Cari data berdasarkan kunjungan.
+                 * Lock data agar tidak terjadi perubahan bersamaan.
+                 */
+                $record = DB::table(self::TABLE)
+                    ->where('kunjungan', $kunjungan)
+                    ->orderByDesc('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                /*
+                 * Jika data sudah tidak aktif.
+                 */
+                if ($record && (int) $record->status !== 1) {
+                    return 'inactive';
+                }
+
+                /*
+                 * Jika sudah final, tidak boleh disimpan ulang.
+                 * Harus melalui Batal Final terlebih dahulu.
+                 */
+                if ($record && (int) $record->final === 1) {
+                    return 'locked';
+                }
+
+                /*
+                 * Data yang akan disimpan.
+                 */
+                $saveData = array_merge($payload, [
+
+                    'final' => $finalisasi ? 1 : 0,
+
+                    'tgl_difinal' => $finalisasi
+                        ? $now
+                        : null,
+
+                ]);
+
+                /*
+                 * INSERT jika belum ada.
+                 */
+                if (!$record) {
+
+                    $saveData['kunjungan'] = $kunjungan;
+                    $saveData['tgl_dibuat'] = $now;
+                    $saveData['oleh'] = $userId;
+                    $saveData['status'] = 1;
+
+                    DB::table(self::TABLE)->insert($saveData);
+
+                } else {
+
+                    /*
+                     * UPDATE jika sudah tersedia.
+                     *
+                     * oleh dan tgl_dibuat tidak diubah.
+                     * Keduanya tetap mencatat pembuat awal.
+                     */
+                    DB::table(self::TABLE)
+                        ->where('id', $record->id)
+                        ->update($saveData);
+                }
+
+                return 'success';
+            });
+
+            /*
+             * Penanganan hasil transaksi.
+             */
+            if ($result === 'inactive') {
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data Resume Medis sudah tidak aktif.',
+                ], 409);
+            }
+
+            if ($result === 'locked') {
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Resume Medis sudah difinalisasi. Silakan lakukan Batal Final terlebih dahulu.',
+                ], 423);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => $finalisasi
+                    ? 'Resume Medis berhasil difinalisasi.'
+                    : 'Data Resume Medis berhasil disimpan.',
+
+                'data' => [
+                    'kunjungan' => $kunjungan,
+                    'status_final' => $finalisasi ? 1 : 0,
+                ],
+            ]);
+
+        } catch (Throwable $e) {
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal menyimpan Resume Medis.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+
+    /**
+     * ==========================================================
+     * BATAL FINAL RESUME MEDIS
+     * ==========================================================
+     *
+     * POST:
+     * /api/v2/emr/resume/ranap/{kunjungan}/batal-final
+     */
+    public function batalFinal($kunjungan)
+    {
+        if (!Auth::check()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi pengguna tidak ditemukan. Silakan login kembali.',
+            ], 401);
+        }
+
+        try {
+
+            $result = DB::transaction(function () use ($kunjungan) {
+
+                $record = DB::table(self::TABLE)
+                    ->where('kunjungan', $kunjungan)
+                    ->where('status', 1)
+                    ->orderByDesc('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$record) {
+                    return 'not_found';
+                }
+
+                if ((int) $record->final !== 1) {
+                    return 'not_final';
+                }
+
+                /*
+                 * Batalkan finalisasi.
+                 * Data isian tidak dihapus.
+                 */
+                DB::table(self::TABLE)
+                    ->where('id', $record->id)
+                    ->update([
+
+                        'final' => 0,
+
+                        'tgl_difinal' => null,
+
+                    ]);
+
+                return 'success';
+            });
+
+            if ($result === 'not_found') {
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data Resume Medis tidak ditemukan.',
+                ], 404);
+            }
+
+            if ($result === 'not_final') {
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Resume Medis belum difinalisasi.',
+                ], 422);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Finalisasi Resume Medis berhasil dibatalkan.',
+                'data' => [
+                    'kunjungan' => $kunjungan,
+                    'status_final' => 0,
+                ],
+            ]);
+
+        } catch (Throwable $e) {
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal membatalkan finalisasi Resume Medis.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
+     * ========================================================================
+     * PRINT PREVIEW RESUME MEDIS RAWAT INAP
+     * ========================================================================
+     *
+     * Word Template:
+     * public/doc/klaim/resumemedis/rawatinap.docx
+     *
+     * Output PDF:
+     * storage/app/public/files/klaim/resumemedis/preview/{kunjungan}/
+     */
+    public function printPreview($kunjungan, bool $returnPath = false)
+    {
+        $temporaryWord = null;
+        $temporaryQr = null;
+
+        try {
+            /*
+            |--------------------------------------------------------------------------
+            | 1. AMBIL DATA RESUME MEDIS
+            |--------------------------------------------------------------------------
+            */
+
+            $record = DB::table(self::TABLE)
+                ->where('kunjungan', $kunjungan)
+                ->where('status', 1)
+                ->orderByDesc('id')
+                ->first();
+
+            if (!$record) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data Resume Medis Rawat Inap belum tersedia.',
+                ], 404);
+            }
+
+            if ((int) $record->final !== 1) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data Resume Medis Rawat Inap belum difinalkan.',
+                ], 422);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 2. IDENTITAS PASIEN DAN DPJP KUNJUNGAN UTAMA
+            |--------------------------------------------------------------------------
+            */
+
+            $kunjunganUtama = DB::table('pendaftaran.kunjungan as pk')
+                ->join(
+                    'pendaftaran.pendaftaran as pp',
+                    'pp.NOMOR',
+                    '=',
+                    'pk.NOPEN'
+                )
+                ->leftJoin(
+                    'master.pasien as ps',
+                    'ps.NORM',
+                    '=',
+                    'pp.NORM'
+                )
+                ->leftJoin(
+                    'master.ruangan as ru',
+                    'ru.ID',
+                    '=',
+                    'pk.RUANGAN'
+                )
+                ->leftJoin('ruang_kamar_tidur as rkt', function ($join) {
+                    $join->on('pk.RUANG_KAMAR_TIDUR', '=', 'rkt.ID')
+                        ->whereIn('rkt.STATUS', [1,2,3]);
+                })
+                ->leftJoin('master.ruang_kamar as rk', function ($join) {
+                    $join->on('rkt.RUANG_KAMAR', '=', 'rk.ID')
+                        ->where('rk.STATUS', 1);
+                })
+                ->join('master.dokter as dr', function ($join) {
+                    $join->on('dr.ID', '=', 'pk.DPJP')
+                        ->where('dr.STATUS', 1);
+                })
+                ->leftJoin('pendaftaran.penjamin as pj', 'pk.NOPEN', '=', 'pj.NOPEN')
+                ->leftJoin('master.referensi as rf', function ($join) {
+                    $join->on('pj.JENIS', '=', 'rf.ID')->where('rf.JENIS', '=', 10);
+                })
+                ->select([
+                    'pk.NOMOR as KUNJUNGAN',
+                    'pk.NOPEN',
+                    'pk.MASUK as TGLMASUK',
+                    'pk.KELUAR as TGLKELUAR',
+                    'pk.DPJP',
+                    'ps.TANGGAL_LAHIR AS TGLLAHIR',
+                    DB::raw("
+                        IF(
+                            ps.JENIS_KELAMIN = 1,
+                            'LAKI-LAKI',
+                            IF(
+                                ps.JENIS_KELAMIN = 2,
+                                'PEREMPUAN',
+                                'TIDAK DIKETAHUI'
+                            )
+                        ) AS JK
+                    "),
+
+                    'pp.NORM',
+                    'pp.TANGGAL as TANGGAL_PENDAFTARAN',
+                    'rf.DESKRIPSI as CARABAYAR',
+
+                    'ps.*',
+
+                    'ru.DESKRIPSI as NAMARUANGAN',
+                    'rk.KAMAR as NAMAKAMAR',
+                    'rkt.TEMPAT_TIDUR as NAMATT',
+
+                    'dr.NIP as NIP_DOKTER',
+
+                    DB::raw(
+                        'master.getNamaLengkap(ps.NORM) as NAMALENGKAP'
+                    ),
+
+                    DB::raw(
+                        'master.getAlamatPasienCustom(ps.NORM) as ALAMAT'
+                    ),
+
+                    DB::raw(
+                        'master.getCariUmur(pp.TANGGAL, ps.TANGGAL_LAHIR) as UMUR'
+                    ),
+
+                    DB::raw(
+                        'master.getNamaLengkapPegawai(dr.NIP) as NAMADOKTER'
+                    ),
+                ])
+                ->where('pk.NOMOR', $kunjungan)
+                ->where('pk.STATUS', '!=', 0)
+                ->where('pp.STATUS', '!=', 0)
+                ->first();
+
+            if (!$kunjunganUtama) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data kunjungan utama atau DPJP tidak ditemukan.',
+                ], 404);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 3. AMBIL TANDA TANGAN DPJP
+            |--------------------------------------------------------------------------
+            */
+
+            $ttd_pegawai = DB::table(
+                'simrspku_klaim.tanda_tangan_pegawai as ttp'
+            )
+                ->where('ttp.nip', $kunjunganUtama->NIP_DOKTER)
+                ->where('ttp.status', 1)
+                ->whereNull('ttp.deleted_at')
+                ->inRandomOrder()
+                ->first();
+
+            $ttdDpjpPath = $ttd_pegawai->signature_path ?? null;
+
+            /*
+            |--------------------------------------------------------------------------
+            | AMBIL TANDA TANGAN PASIEN / KELUARGA
+            |--------------------------------------------------------------------------
+            */
+            $ttdPasien = DB::table('simrspku_klaim.tanda_tangan')
+                ->where('kunjungan', $kunjungan)
+                ->where('signature_path', 'LIKE', 'signatures/pasien/%')
+                ->whereNull('deleted_at')
+                ->orderByDesc('id')
+                ->first();
+
+            $ttdPasienPath = $ttdPasien->signature_path ?? null;
+
+            $getNamaKeluargaPasien = DB::table('master.keluarga_pasien')
+                ->where('NORM', $kunjunganUtama->NORM)
+                ->orderByDesc('id')
+                ->first();
+
+            $namaPihak = trim(
+                $ttdPasien->nama_pihak
+                    ?? $getNamaKeluargaPasien->NAMA
+                    ?? $kunjunganUtama->NAMALENGKAP
+                    ?? ''
+            );
+
+            /*
+            |--------------------------------------------------------------------------
+            | 4. MAPPING KONDISI KELUAR
+            |--------------------------------------------------------------------------
+            */
+
+            $kondisiKeluar = [
+                1 => 'Sembuh',
+                2 => 'Membaik',
+                3 => 'Belum Sembuh',
+                4 => 'Meninggal <= 48 Jam',
+                5 => 'Meninggal > 48 Jam',
+                6 => 'DOA',
+                7 => 'Rujuk RS Lain',
+            ];
+
+            $caraKeluar = [
+                1 => 'Diijinkan Pulang',
+                2 => 'Pulang Atas Permintaan Sendiri',
+                3 => 'Dirujuk ke Rumah Sakit Lain',
+                4 => 'Lari',
+                5 => 'Pindah RS <Lain></Lain>',
+                6 => 'Meninggal',
+                7 => 'Dead On Arrival (DOA)',
+                8 => 'Lain-lain',
+            ];
+
+            $layananLanjutan = [
+                1 => 'Poliklinik RS',
+                2 => 'RS Lain',
+                3 => 'Faskes Pertama',
+                4 => 'Dokter Luar',
+                5 => 'Komunitas',
+            ];
+
+            $tingkatKesadaran = DB::table('master.referensi as ref')
+                                ->select('ID','DESKRIPSI','SCORING')
+                                ->where('ref.JENIS', 179)
+                                ->where('ref.STATUS', 1)
+                                ->pluck('DESKRIPSI', 'ID')
+                                ->toArray();
+            // $tingkatKesadaran = [
+            //     1 => 'Sadar Baik / Alert',
+            //     2 => 'Berespon dengan kata-kata / Voice',
+            //     3 => 'Hanya berespons jika dirangsang nyeri / Pain',
+            //     4 => 'Pasien tidak sadar / Unresponsive',
+            // ];
+
+            /*
+            |--------------------------------------------------------------------------
+            | 5. HELPER FORMAT TANGGAL
+            |--------------------------------------------------------------------------
+            */
+
+            $formatTanggal = function ($tanggal) {
+                if (empty($tanggal)) {
+                    return '-';
+                }
+
+                try {
+                    return Carbon::parse($tanggal)
+                        ->timezone('Asia/Jakarta')
+                        ->locale('id')
+                        ->translatedFormat('d F Y');
+                } catch (\Throwable $e) {
+                    return (string) $tanggal;
+                }
+            };
+
+            $formatTanggalJam = function ($tanggal) {
+                if (empty($tanggal)) {
+                    return '-';
+                }
+
+                try {
+                    return Carbon::parse($tanggal)
+                        ->timezone('Asia/Jakarta')
+                        ->format('d-m-Y H:i') . ' WIB';
+                } catch (\Throwable $e) {
+                    return (string) $tanggal;
+                }
+            };
+
+            /*
+            |--------------------------------------------------------------------------
+            | 6. TEMPLATE WORD
+            |--------------------------------------------------------------------------
+            */
+
+            $templatePath = public_path(
+                'doc/klaim/resumemedis/rawatinap.docx'
+            );
+
+            if (!File::exists($templatePath)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Template Word Resume Medis Rawat Inap tidak ditemukan.',
+                ], 404);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 7. OUTPUT DIRECTORY
+            |--------------------------------------------------------------------------
+            */
+
+            $outputDir = storage_path(
+                'app/public/files/klaim/resumemedis/preview/' . $kunjungan
+            );
+
+            if (!File::exists($outputDir)) {
+                File::makeDirectory(
+                    $outputDir,
+                    0755,
+                    true
+                );
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 8. NAMA FILE
+            |--------------------------------------------------------------------------
+            */
+
+            $fileName = 'resume_ranap_' . $kunjungan;
+
+            $temporaryWord = $outputDir
+                . DIRECTORY_SEPARATOR
+                . $fileName
+                . '.docx';
+
+            $finalPdf = $outputDir
+                . DIRECTORY_SEPARATOR
+                . $fileName
+                . '.pdf';
+
+            /*
+            |--------------------------------------------------------------------------
+            | 9. HAPUS FILE LAMA
+            |--------------------------------------------------------------------------
+            */
+
+            if (File::exists($temporaryWord)) {
+                File::delete($temporaryWord);
+            }
+
+            if (File::exists($finalPdf)) {
+                File::delete($finalPdf);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | PEMERIKSAAN PENUNJANG
+            |--------------------------------------------------------------------------
+            */
+            $addOn = app(AddOnPengkajianController::class);
+
+            // RIWAYAT LABORATORIUM
+            $labRows = collect(
+                $addOn->getRiwayatLaborat($kunjungan)
+            )->values();
+
+            // RIWAYAT RADIOLOGI
+            $radRows = collect(
+                $addOn->getRiwayatRadiologi($kunjungan)
+            )->values();
+
+            // PENUNJANG LAIN
+            $penunjangResponse = $addOn->getPenunjangLain($kunjungan);
+
+            $penunjangData = $penunjangResponse->getData(true)['data'] ?? [];
+
+            if ($penunjangData['HASIL']) {
+                $penunjangText = implode("\n", [
+                    ($penunjangData['HASIL'] ? 'HASIL : ' . $penunjangData['HASIL'] : ''),
+                    ($penunjangData['KESIMPULAN'] ? 'KESIMPULAN : ' . $penunjangData['KESIMPULAN'] : ''),
+                    ($penunjangData['DESKRIPSI'] ? 'DESKRIPSI : ' . $penunjangData['DESKRIPSI'] : ''),
+                ]);
+            } else {
+                $penunjangText = 'Tidak Ada';
+            }
+
+            // ==========================================
+            // TERAPI OBAT PULANG
+            // ==========================================
+            $obatRows = DB::table('layanan.farmasi AS lf')
+                ->join('pendaftaran.kunjungan AS pk', 'lf.KUNJUNGAN', '=', 'pk.NOMOR')
+                ->join('inventory.barang AS ib', 'lf.FARMASI', '=', 'ib.ID')
+                ->join('layanan.order_resep AS o', 'o.NOMOR', '=', 'pk.REF')
+                ->leftJoin('master.frekuensi_aturan_resep AS f', function ($join) {
+                    $join->on('lf.FREKUENSI', '=', 'f.ID')
+                        ->where('f.STATUS', '!=', 0);
+                })
+                ->where('lf.STATUS', '!=', 0)
+                ->whereIn('pk.STATUS', [1, 2])
+                ->where('pk.NOPEN', $kunjunganUtama->NOPEN)
+                ->whereExists(function ($q) {
+                    $q->select('rt.REF_ID')
+                        ->from('pembayaran.rincian_tagihan AS rt')
+                        ->whereColumn('rt.REF_ID', 'lf.ID')
+                        ->where('rt.JENIS', 4);
+                })
+                ->where('o.RESEP_PASIEN_PULANG', 1)
+                ->where(function ($q) {
+                    $q->where('ib.KATEGORI', 'like', '101%')
+                        ->orWhere('ib.KATEGORI', 'like', '102%');
+                })
+                ->orderBy('lf.RACIKAN')
+                ->orderBy('lf.GROUP_RACIKAN')
+                ->select(
+                    'ib.NAMA AS NAMAOBAT',
+                    'lf.JUMLAH',
+                    'f.FREKUENSI',
+                    'lf.DOSIS',
+                    'lf.KETERANGAN',
+                    'lf.PETUNJUK_RACIKAN',
+                    'lf.RACIKAN AS RACIKAN_DASAR',
+                    'lf.GROUP_RACIKAN AS GROUP_RACIKAN'
+                )
+                ->get();
+
+            // Format informasi racikan
+            $obatRows->transform(function ($item) {
+                $racikan = trim(
+                    (string) ($item->RACIKAN_DASAR ?? '') .
+                    (string) ($item->GROUP_RACIKAN ?? '')
+                );
+
+                $petunjuk = trim((string) ($item->PETUNJUK_RACIKAN ?? ''));
+
+                $item->OBAT_RACIKAN = implode(' | ', array_filter([
+                    $racikan,
+                    $petunjuk,
+                ], fn ($value) => $value !== ''));
+
+                return $item;
+            });
+
+            // Helper untuk menggabungkan data obat
+            $formatObatColumn = function ($column) use ($obatRows) {
+                if ($obatRows->isEmpty()) {
+                    return '-';
+                }
+
+                return $obatRows->map(function ($item) use ($column) {
+                    $value = trim((string) ($item->{$column} ?? ''));
+
+                    return $value !== '' ? $value : '-';
+                })->implode('; ');
+            };
+
+
+            // ==========================================
+            // TANGGAL DAN RUANG KONTROL
+            // ==========================================
+
+            // Ambil data pasien pulang
+            $pasienPulang = DB::table('layanan.pasien_pulang')
+                ->where('NOPEN', $kunjunganUtama->NOPEN)
+                ->where('STATUS', 1)
+                ->first();
+
+            // Ambil kunjungan saat pasien pulang
+            $kunjunganPulang = $pasienPulang
+                ? DB::table('pendaftaran.kunjungan')
+                    ->where('NOMOR', $pasienPulang->KUNJUNGAN)
+                    ->where('STATUS', '!=', 0)
+                    ->first()
+                : null;
+
+            // Ambil jadwal kontrol
+            $jadwalKontrol = $kunjunganPulang
+                ? DB::table('medicalrecord.jadwal_kontrol')
+                    ->where('KUNJUNGAN', $kunjunganPulang->NOMOR)
+                    ->where('STATUS', '!=', 0)
+                    ->first()
+                : null;
+
+            // Ambil nama ruangan kontrol
+            $ruangKontrol = $jadwalKontrol
+                ? DB::table('master.ruangan')
+                    ->where('ID', $jadwalKontrol->RUANGAN)
+                    ->where('STATUS', '!=', 0)
+                    ->value('DESKRIPSI')
+                : null;
+
+            /*
+            |--------------------------------------------------------------------------
+            | 10. TEMPLATE PROCESSOR
+            |--------------------------------------------------------------------------
+            */
+
+            Settings::setOutputEscapingEnabled(true);
+
+            $templateProcessor = new TemplateProcessor($templatePath);
+
+            /*
+            |--------------------------------------------------------------------------
+            | 11. DATA TEMPLATE
+            |--------------------------------------------------------------------------
+            */
+
+            $data = [
+
+                // INSTANSI
+                'TITLE' => 'RESUME MEDIS RAWAT INAP',
+
+                'NAMAINSTANSI' => 'RS PKU MUHAMMADIYAH SUKOHARJO',
+
+                'ALAMATINST' => 'Jl. Mayor Sunaryo No.37, Gawanan, Sukoharjo',
+
+                // IDENTITAS PASIEN
+                'NORM' => str_pad(
+                    (string) ($kunjunganUtama->NORM ?? ''),
+                    8,
+                    '0',
+                    STR_PAD_LEFT
+                ),
+
+                'NAMALENGKAP' => $kunjunganUtama->NAMALENGKAP ?? '',
+                'NAMA_PIHAK' => $namaPihak,
+
+                'JENISKELAMIN' => (
+                    $kunjunganUtama->JENIS_KELAMIN
+                    ?? $kunjunganUtama->JK
+                    ?? ''
+                ),
+
+                'TGLLAHIR' => $formatTanggal(
+                    $kunjunganUtama->TGLLAHIR ?? null
+                ),
+
+                'JK' => $kunjunganUtama->JK ?? '',
+
+                'UMUR' => $kunjunganUtama->UMUR ?? '',
+
+                'ALAMAT' => $kunjunganUtama->ALAMAT ?? '',
+
+                // KUNJUNGAN
+                'KUNJUNGAN' => $kunjungan,
+                'CARA_BAYAR' => $kunjunganUtama->CARABAYAR,
+
+                'TGLDAFTAR' => $formatTanggalJam(
+                    $kunjunganUtama->TANGGAL_PENDAFTARAN
+                ),
+
+                'TGLMASUK' => $formatTanggalJam(
+                    $kunjunganUtama->TGLMASUK
+                ),
+
+                'TGLKELUAR' => $formatTanggalJam(
+                    $kunjunganUtama->TGLKELUAR
+                ),
+
+                'RUANG_RAWAT' =>
+                    $kunjunganUtama->NAMATT ? trim($kunjunganUtama->NAMARUANGAN . ' (' . $kunjunganUtama->NAMATT . ' - ' . $kunjunganUtama->NAMAKAMAR . ')') : '',
+
+                // INFORMASI RAWAT INAP
+                'INDIKASI_RANAP' => $record->indikasi ?? 'Tidak Ada',
+
+                // RIWAYAT PENYAKIT
+                'RPS' => $record->rps ?? 'Tidak Ada',
+
+                'RPD' => $record->rpd ?? 'Tidak Ada',
+
+                'RA' => $record->ra ?? 'Tidak Ada',
+
+                'RPM' => $record->rpm ?? 'Tidak Ada',
+
+                'PEMERIKSAAN_FISIK' => $record->pemeriksaan_fisik ?? 'Tidak Ada',
+
+                // RIWAYAT LAB DAN RADIOLOGI FUNCTION ADA DIBAWAH
+                'PENUNJANG_LAIN' => $penunjangText,
+
+                // DIAGNOSIS DAN TERAPI
+                'DIAGNOSA_UTAMA' => $record->diagnosa_utama ?? '',
+                'DIAGNOSA_SEKUNDER' => $record->diagnosa_sekunder ?? '',
+                'DIAGNOSA_DOKTER_ICD10' => $record->diagnosa_dokter_icd10 ?? '',
+                'DIAGNOSA_PERAWAT' => $record->diagnosa_perawat ?? '',
+                'DIAGNOSA_DOKTER_ICD9' => $record->diagnosa_dokter_icd9 ?? '',
+
+                'TERAPI' => $record->terapi ?? 'Tidak Ada',
+
+                // KONDISI KELUAR
+                'KK_1' => $record->kondisi_keluar == 1 ? '☑' : '☐',
+                'KK_2' => $record->kondisi_keluar == 2 ? '☑' : '☐',
+                'KK_3' => $record->kondisi_keluar == 3 ? '☑' : '☐',
+                'KK_4' => $record->kondisi_keluar == 4 ? '☑' : '☐',
+                'KK_5' => $record->kondisi_keluar == 5 ? '☑' : '☐',
+                'KK_6' => $record->kondisi_keluar == 6 ? '☑' : '☐',
+                'KK_7' => $record->kondisi_keluar == 7 ? '☑' : '☐',
+                'KK_8' => $record->kondisi_keluar == 8 ? '☑' : '☐',
+
+                // CARA KELUAR
+                'CK_1' => $record->cara_keluar == 1 ? '☑' : '☐',
+                'CK_2' => $record->cara_keluar == 2 ? '☑' : '☐',
+                'CK_3' => $record->cara_keluar == 3 ? '☑' : '☐',
+                'CK_4' => $record->cara_keluar == 4 ? '☑' : '☐',
+                'CK_5' => $record->cara_keluar == 5 ? '☑' : '☐',
+                'CK_6' => $record->cara_keluar == 6 ? '☑' : '☐',
+                'CK_7' => $record->cara_keluar == 7 ? '☑' : '☐',
+                'CK_8' => $record->cara_keluar == 8 ? '☑' : '☐',
+                'CK_9' => $record->cara_keluar == 9 ? '☑' : '☐',
+
+                // KONDISI UMUM
+                'KU_TD_UP' => $record->ku_td_up !== null
+                    ? (int) $record->ku_td_up
+                    : '',
+
+                'KU_TD_DOWN' => $record->ku_td_down !== null
+                    ? ' / ' . (int) $record->ku_td_down . ' mmHg'
+                    : '',
+
+                'KU_NAFAS' => $record->ku_nafas !== null
+                    ? (int) $record->ku_nafas . ' x/Menit'
+                    : '',
+
+                'KU_TK' => $tingkatKesadaran[$record->ku_tk] ?? '',
+
+                'KU_SN' => $record->ku_sn ?? '',
+
+                'KU_NADI' => $record->ku_nadi !== null
+                    ? (int) $record->ku_nadi . ' x/Menit'
+                    : '',
+
+                'KU_SUHU' => $record->ku_suhu !== null
+                    ? $record->ku_suhu . ' °C'
+                    : '',
+
+                // 'LAYANAN_LANJUTAN' => $record->layanan_lanjutan ? '☑' : '☐',
+                'LL_1' => $record->layanan_lanjutan == 1 ? '☑' : '☐',
+                'LL_2' => $record->layanan_lanjutan == 2 ? '☑' : '☐',
+                'LL_3' => $record->layanan_lanjutan == 3 ? '☑' : '☐',
+                'LL_4' => $record->layanan_lanjutan == 4 ? '☑' : '☐',
+                'LL_5' => $record->layanan_lanjutan == 5 ? '☑' : '☐',
+                'EDUKASI' => $record->edukasi ?? '',
+
+                // OBAT PULANG
+                'OBAT_NAMA' => $formatObatColumn('NAMAOBAT'),
+                'OBAT_JUMLAH' => $formatObatColumn('JUMLAH'),
+                'OBAT_DOSIS' => $formatObatColumn('DOSIS'),
+                'OBAT_FREKUENSI' => $formatObatColumn('FREKUENSI'),
+                'OBAT_CARA' => $formatObatColumn('KETERANGAN'),
+                'OBAT_RACIKAN' => $formatObatColumn('OBAT_RACIKAN'),
+
+                // JADWAL KONTROL
+                'TANGGAL_KONTROL' => !empty($jadwalKontrol->TANGGAL)
+                    ? $formatTanggal($jadwalKontrol->TANGGAL)
+                    : 'Tidak Ada',
+                'RUANG_KONTROL' => $ruangKontrol ?: 'Tidak Ada',
+                'NOMOR_KONTROL' => $jadwalKontrol->NOMOR ?? 'Tidak Ada',
+                'NOMOR_REFERENSI' => $jadwalKontrol->NOMOR_REFERENSI ?? 'Tidak Ada',
+
+                // DPJP
+                'NAMA_DPJP' => $kunjunganUtama->NAMADOKTER  ?? '',
+                'NIP_DPJP' => $kunjunganUtama->NIP_DOKTER ?? '',
+
+                'TGL_FINAL' => $record->tgl_difinal ? $formatTanggalJam($record->tgl_difinal) : '',
+                'TGL_SURAT' => $record->tgl_difinal ? $formatTanggal($record->tgl_difinal) : '',
+
+                // TANGGAL CETAK
+                'TANGGAL_CETAK' => now('Asia/Jakarta')
+                    ->locale('id')
+                    ->isoFormat('D MMMM YYYY [Pukul] HH:mm:ss')
+                    . ' WIB',
+            ];
+
+            /*
+            |--------------------------------------------------------------------------
+            | ADD LOGO RS
+            |--------------------------------------------------------------------------
+            */
+            $logoPath = public_path('doc/klaim/resumemedis/logo-pku.png');
+            if (is_file($logoPath)) {
+                self::setImgWord($templateProcessor, 'LOGO_RS', $logoPath, 52);
+            } else {
+                $templateProcessor->setValue('LOGO_RS', '');
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 12. ISI PLACEHOLDER TEKS
+            |--------------------------------------------------------------------------
+            */
+            foreach ($data as $key => $value) {
+                $templateProcessor->setValue(
+                    $key,
+                    (string) ($value ?? '')
+                );
+            }
+
+            // ==========================================
+            // HELPER ISI TABEL WORD (CLONE ROW)
+            // ==========================================
+            $fillTableRows = function (
+                string $marker,
+                $rows,
+                array $fields
+            ) use ($templateProcessor) {
+
+                $rows = collect($rows)->values();
+
+                // Minimal satu baris agar tabel tetap tampil meskipun data kosong
+                $templateProcessor->cloneRow(
+                    $marker,
+                    max(1, $rows->count())
+                );
+
+                // Jika tidak ada data, buat satu baris kosong
+                if ($rows->isEmpty()) {
+                    $rows = collect([null]);
+                }
+
+                foreach ($rows as $index => $row) {
+
+                    $suffix = '#' . ($index + 1);
+
+                    foreach ($fields as $placeholder => $resolver) {
+
+                        $value = is_callable($resolver)
+                            ? $resolver($row, $index)
+                            : data_get($row, $resolver);
+
+                        $value = ($value === null || trim((string) $value) === '')
+                            ? '-'
+                            : (string) $value;
+
+                        $templateProcessor->setValue(
+                            $placeholder . $suffix,
+                            $value
+                        );
+                    }
+                }
+            };
+
+            // ==========================================
+            // TABEL LABORATORIUM
+            // ==========================================
+            $fillTableRows('LAB_NO', $labRows, [
+                'LAB_NO' => fn($row, $i) => $row !== null ? $i + 1 : '-',
+
+                'LAB_UNITPENGANTAR' => 'UNITPENGANTAR',
+                'LAB_NAMATINDAKAN' => 'NAMATINDAKAN',
+                'LAB_PARAMETER' => 'PARAMETER',
+                'LAB_HASIL' => 'HASIL',
+                'LAB_SATUAN' => 'SATUAN',
+                'LAB_NILAI_RUJUKAN' => 'NILAI_RUJUKAN',
+                'LAB_KETERANGAN' => 'KETERANGAN',
+            ]);
+
+            // ==========================================
+            // TABEL RADIOLOGI
+            // ==========================================
+            $fillTableRows('RAD_NO', $radRows, [
+                'RAD_NO' => fn($row, $i) => $row !== null ? $i + 1 : '-',
+
+                'RAD_UNITPENGANTAR' => 'UNITPENGANTAR',
+                'RAD_NAMATINDAKAN' => 'NAMATINDAKAN',
+                'RAD_KLINIS' => 'KLINIS',
+                'RAD_KESAN' => 'KESAN',
+                'RAD_USUL' => 'USUL',
+                'RAD_HASIL' => 'HASIL',
+                'RAD_BTK' => 'BTK',
+                'RAD_DOKTER' => 'DOKTER',
+            ]);
+
+            /*
+            |--------------------------------------------------------------------------
+            | 13. MASUKKAN GAMBAR TANDA TANGAN DPJP
+            |--------------------------------------------------------------------------
+            */
+            if (
+                $ttdDpjpPath &&
+                Storage::disk('public')->exists($ttdDpjpPath)
+            ) {
+                $imagePath = Storage::disk('public')->path(
+                    $ttdDpjpPath
+                );
+
+                [$originalWidth, $originalHeight] = getimagesize(
+                    $imagePath
+                );
+
+                if ($originalWidth > 0) {
+                    $targetWidth = 200;
+
+                    $targetHeight = $targetWidth
+                        * ($originalHeight / $originalWidth);
+
+                    $templateProcessor->setImageValue(
+                        'TTD_DPJP',
+                        [
+                            'path' => $imagePath,
+                            'width' => $targetWidth,
+                            'height' => $targetHeight,
+                        ]
+                    );
+                } else {
+                    $templateProcessor->setValue('TTD_DPJP', '');
+                }
+            } else {
+                // Jika TTD belum tersedia, placeholder dikosongkan.
+                $templateProcessor->setValue('TTD_DPJP', '');
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 14. MASUKKAN TANDA TANGAN PASIEN / KELUARGA
+            |--------------------------------------------------------------------------
+            |
+            | Jika tanda tangan tersedia:
+            |   Gunakan gambar tanda tangan asli.
+            |
+            | Jika tanda tangan belum tersedia:
+            |   Generate QR Code berisi nama pihak.
+            |
+            */
+
+            $disk = Storage::disk('public');
+
+            if (
+                $ttdPasienPath &&
+                $disk->exists($ttdPasienPath)
+            ) {
+                /*
+                |--------------------------------------------------------------------------
+                | A. TANDA TANGAN ASLI
+                |--------------------------------------------------------------------------
+                */
+
+                $imagePath = $disk->path($ttdPasienPath);
+
+                $imageInfo = @getimagesize($imagePath);
+
+                if ($imageInfo && $imageInfo[0] > 0 && $imageInfo[1] > 0) {
+
+                    $targetWidth = 60;
+
+                    $targetHeight = $targetWidth
+                        * ($imageInfo[1] / $imageInfo[0]);
+
+                    $templateProcessor->setImageValue(
+                        'TTD_PASIEN',
+                        [
+                            'path'   => $imagePath,
+                            'width'  => $targetWidth,
+                            'height' => $targetHeight,
+                        ]
+                    );
+
+                } else {
+                    $templateProcessor->setValue('TTD_PASIEN', '');
+                }
+
+            } else {
+
+                /*
+                |--------------------------------------------------------------------------
+                | B. QR CODE NAMA PASIEN / KELUARGA
+                |--------------------------------------------------------------------------
+                */
+                if ($namaPihak !== '') {
+
+                    $temporaryQr = $outputDir
+                        . DIRECTORY_SEPARATOR
+                        . 'qr_ttd_pasien_' . uniqid() . '.png';
+
+                    $options = new QROptions([
+                        'outputInterface' => QRGdImagePNG::class,
+                        'outputBase64'    => false,
+                        'scale'            => 8,
+                        'quietzoneSize'    => 4,
+                    ]);
+
+                    $qrCode = new QRCode($options);
+
+                    // Generate QR Code berisi nama pasien / keluarga
+                    $qrImage = $qrCode->render($namaPihak);
+
+                    // Simpan file PNG secara fisik
+                    File::put($temporaryQr, $qrImage);
+
+                    if (File::exists($temporaryQr)) {
+
+                        $templateProcessor->setImageValue(
+                            'TTD_PASIEN',
+                            [
+                                'path'   => $temporaryQr,
+                                'width'  => 60,
+                                'height' => 60,
+                            ]
+                        );
+
+                    } else {
+                        $templateProcessor->setValue('TTD_PASIEN', '');
+                    }
+
+                } else {
+                    $templateProcessor->setValue('TTD_PASIEN', '');
+                }
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 14. SAVE DOCX
+            |--------------------------------------------------------------------------
+            */
+
+            $templateProcessor->saveAs($temporaryWord);
+
+            if (!File::exists($temporaryWord)) {
+                throw new \Exception(
+                    'Gagal membuat file DOCX Resume Medis Rawat Inap.'
+                );
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 15. CONVERT DOCX -> PDF MENGGUNAKAN LIBREOFFICE
+            |--------------------------------------------------------------------------
+            */
+
+            [$success, $convertLog, $exitCode] =
+                $this->libreOffice->generatePdf(
+                    $temporaryWord,
+                    $outputDir
+                );
+
+            clearstatcache(true, $finalPdf);
+
+            if (
+                !$success ||
+                !File::exists($finalPdf) ||
+                File::size($finalPdf) === 0
+            ) {
+                Log::error('Print Preview Resume Ranap gagal generate PDF', [
+                    'kunjungan' => $kunjungan,
+                    'temporaryWord' => $temporaryWord,
+                    'finalPdf' => $finalPdf,
+                    'exitCode' => $exitCode,
+                    'convertLog' => $convertLog,
+                ]);
+
+                throw new \Exception(
+                    'Gagal generate PDF Resume Medis Rawat Inap.'
+                );
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 16. HAPUS DOCX TEMPORARY
+            |--------------------------------------------------------------------------
+            */
+            if (File::exists($temporaryWord)) {
+                File::delete($temporaryWord);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | CLEANUP QR TEMPORARY
+            |--------------------------------------------------------------------------
+            */
+            if ($temporaryQr && File::exists($temporaryQr)) {
+                File::delete($temporaryQr);
+                $temporaryQr = null;
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 17. RETURN PDF
+            |--------------------------------------------------------------------------
+            */
+            if ($returnPath) {
+                return $finalPdf;
+            }
+            return response()->file($finalPdf, [
+                'Content-Type'              => 'application/pdf',
+                'Content-Disposition'       => 'inline; filename="' . $fileName . '.pdf"',
+                'Cache-Control'             => 'private, no-store, no-cache, must-revalidate, max-age=0',
+                'Pragma'                   => 'no-cache',
+                'Expires'                  => '0',
+                'X-Content-Type-Options'   => 'nosniff',
+            ]);
+        } catch (\Throwable $e) {
+
+            // Bersihkan QR temporary jika terjadi error
+            if ($temporaryQr && File::exists($temporaryQr)) {
+                try {
+                    File::delete($temporaryQr);
+                } catch (\Throwable $cleanupError) {
+                    Log::warning('Gagal menghapus QR temporary Resume Ranap', [
+                        'file' => $temporaryQr,
+                        'message' => $cleanupError->getMessage(),
+                    ]);
+                }
+            }
+            Log::error('Print Preview Resume Ranap Exception', [
+                'kunjungan' => $kunjungan,
+                'message'   => $e->getMessage(),
+                'file'      => $e->getFile(),
+                'line'      => $e->getLine(),
+            ]);
+
+            // Bersihkan DOCX temporary jika terjadi error
+            if ($temporaryWord && File::exists($temporaryWord)) {
+                try {
+                    File::delete($temporaryWord);
+                } catch (\Throwable $cleanupError) {
+                    Log::warning('Gagal menghapus DOCX temporary Resume Ranap', [
+                        'file' => $temporaryWord,
+                        'message' => $cleanupError->getMessage(),
+                    ]);
+                }
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal menyiapkan Preview Resume Medis Rawat Inap.',
+            ], 500);
+        }
+    }
+
+    public static function setImgWord(TemplateProcessor $templateProcessor, string $key, string $imagePath, int $targetWidth)
+    {
+        if (!file_exists($imagePath)) {
+            throw new \Exception("Gambar TTE tidak ditemukan: {$imagePath}");
+        }
+
+        [$originalWidth, $originalHeight] = getimagesize($imagePath);
+
+        if ($originalWidth === 0) {
+            throw new \Exception("Lebar gambar 0: {$imagePath}");
+        }
+
+        $ratio = $originalHeight / $originalWidth;
+        $targetHeight = $targetWidth * $ratio;
+
+        $templateProcessor->setImageValue($key, [
+            'path' => $imagePath,
+            'width' => $targetWidth,
+            'height' => $targetHeight,
+        ]);
+    }
+}
