@@ -31,6 +31,12 @@ class ResumeRanapController extends Controller
     }
 
     /**
+     * Ukuran tanda tangan pada dokumen Word (pixel).
+     */
+    private const TTD_DPJP_WIDTH = 80;
+    private const TTD_PASIEN_WIDTH = 60;
+
+    /**
      * Nama tabel Resume Rawat Inap.
      * Jika tabel berada di database/schema tertentu,
      * sesuaikan nama tabel ini.
@@ -2858,34 +2864,55 @@ class ResumeRanapController extends Controller
 
             // Format informasi racikan
             $obatRows->transform(function ($item) {
-                $racikan = trim(
-                    (string) ($item->RACIKAN_DASAR ?? '') .
-                    (string) ($item->GROUP_RACIKAN ?? '')
-                );
 
+                $racikanDasar = trim((string) ($item->RACIKAN_DASAR ?? ''));
+                $groupRacikan = trim((string) ($item->GROUP_RACIKAN ?? ''));
                 $petunjuk = trim((string) ($item->PETUNJUK_RACIKAN ?? ''));
 
-                $item->OBAT_RACIKAN = implode(' | ', array_filter([
-                    $racikan,
+                $racikanParts = collect([
+                    $racikanDasar,
+                    $groupRacikan,
                     $petunjuk,
-                ], fn ($value) => $value !== ''));
+                ])
+                    ->filter(function ($value) {
+                        // Abaikan kosong, 0, 00, 000, dan seterusnya
+                        return $value !== '' && !preg_match('/^0+$/', $value);
+                    })
+                    ->values();
+
+                $item->OBAT_RACIKAN = $racikanParts->implode(' | ');
 
                 return $item;
             });
 
-            // Helper untuk menggabungkan data obat
+            // Helper untuk membuat isi kolom obat dengan baris baru
             $formatObatColumn = function ($column) use ($obatRows) {
+
+                $textRun = new TextRun();
+
                 if ($obatRows->isEmpty()) {
-                    return '-';
+                    $textRun->addText('-');
+                    return $textRun;
                 }
 
-                return $obatRows->map(function ($item) use ($column) {
+                foreach ($obatRows as $index => $item) {
+
                     $value = trim((string) ($item->{$column} ?? ''));
 
-                    return $value !== '' ? $value : '-';
-                })->implode('; ');
-            };
+                    if ($index > 0) {
+                        $textRun->addTextBreak();
+                    }
 
+                    // Kolom racikan kosong tetap kosong, bukan tanda -
+                    if ($column === 'OBAT_RACIKAN') {
+                        $textRun->addText($value);
+                    } else {
+                        $textRun->addText($value !== '' ? $value : '-');
+                    }
+                }
+
+                return $textRun;
+            };
 
             // ==========================================
             // TANGGAL DAN RUANG KONTROL
@@ -2926,10 +2953,43 @@ class ResumeRanapController extends Controller
             | 10. TEMPLATE PROCESSOR
             |--------------------------------------------------------------------------
             */
-
             Settings::setOutputEscapingEnabled(true);
 
             $templateProcessor = new TemplateProcessor($templatePath);
+
+            // ==========================================
+            // ISI TERAPI OBAT PULANG
+            // ==========================================
+
+            $templateProcessor->setComplexValue(
+                'OBAT_NAMA',
+                $formatObatColumn('NAMAOBAT')
+            );
+
+            $templateProcessor->setComplexValue(
+                'OBAT_JUMLAH',
+                $formatObatColumn('JUMLAH')
+            );
+
+            $templateProcessor->setComplexValue(
+                'OBAT_DOSIS',
+                $formatObatColumn('DOSIS')
+            );
+
+            $templateProcessor->setComplexValue(
+                'OBAT_FREKUENSI',
+                $formatObatColumn('FREKUENSI')
+            );
+
+            $templateProcessor->setComplexValue(
+                'OBAT_CARA',
+                $formatObatColumn('KETERANGAN')
+            );
+
+            $templateProcessor->setComplexValue(
+                'OBAT_RACIKAN',
+                $formatObatColumn('OBAT_RACIKAN')
+            );
 
             /*
             |--------------------------------------------------------------------------
@@ -3073,12 +3133,12 @@ class ResumeRanapController extends Controller
                 'EDUKASI' => $record->edukasi ?? '',
 
                 // OBAT PULANG
-                'OBAT_NAMA' => $formatObatColumn('NAMAOBAT'),
-                'OBAT_JUMLAH' => $formatObatColumn('JUMLAH'),
-                'OBAT_DOSIS' => $formatObatColumn('DOSIS'),
-                'OBAT_FREKUENSI' => $formatObatColumn('FREKUENSI'),
-                'OBAT_CARA' => $formatObatColumn('KETERANGAN'),
-                'OBAT_RACIKAN' => $formatObatColumn('OBAT_RACIKAN'),
+                // 'OBAT_NAMA' => $formatObatColumn('NAMAOBAT'),
+                // 'OBAT_JUMLAH' => $formatObatColumn('JUMLAH'),
+                // 'OBAT_DOSIS' => $formatObatColumn('DOSIS'),
+                // 'OBAT_FREKUENSI' => $formatObatColumn('FREKUENSI'),
+                // 'OBAT_CARA' => $formatObatColumn('KETERANGAN'),
+                // 'OBAT_RACIKAN' => $formatObatColumn('OBAT_RACIKAN'),
 
                 // JADWAL KONTROL
                 'TANGGAL_KONTROL' => !empty($jadwalKontrol->TANGGAL)
@@ -3176,6 +3236,7 @@ class ResumeRanapController extends Controller
                 'LAB_NO' => fn($row, $i) => $row !== null ? $i + 1 : '-',
 
                 'LAB_UNITPENGANTAR' => 'UNITPENGANTAR',
+                'LAB_TANGGALHASIL' => 'TANGGALHASIL',
                 'LAB_NAMATINDAKAN' => 'NAMATINDAKAN',
                 'LAB_PARAMETER' => 'PARAMETER',
                 'LAB_HASIL' => 'HASIL',
@@ -3191,6 +3252,7 @@ class ResumeRanapController extends Controller
                 'RAD_NO' => fn($row, $i) => $row !== null ? $i + 1 : '-',
 
                 'RAD_UNITPENGANTAR' => 'UNITPENGANTAR',
+                'RAD_TANGGALHASIL' => 'TANGGAL',
                 'RAD_NAMATINDAKAN' => 'NAMATINDAKAN',
                 'RAD_KLINIS' => 'KLINIS',
                 'RAD_KESAN' => 'KESAN',
@@ -3218,7 +3280,7 @@ class ResumeRanapController extends Controller
                 );
 
                 if ($originalWidth > 0) {
-                    $targetWidth = 200;
+                    $targetWidth = self::TTD_DPJP_WIDTH;
 
                     $targetHeight = $targetWidth
                         * ($originalHeight / $originalWidth);
@@ -3270,7 +3332,7 @@ class ResumeRanapController extends Controller
 
                 if ($imageInfo && $imageInfo[0] > 0 && $imageInfo[1] > 0) {
 
-                    $targetWidth = 60;
+                    $targetWidth = self::TTD_PASIEN_WIDTH;
 
                     $targetHeight = $targetWidth
                         * ($imageInfo[1] / $imageInfo[0]);
