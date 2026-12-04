@@ -278,6 +278,131 @@ class FinalisasiController extends Controller
             // KHUSUS PENGKAJIAN RAWAT INAP
             if (str_starts_with($form, 'pengkajian-ranap-')) {
 
+                // KHUSUS PENGKAJIAN RAWAT INAP
+                if (
+                    str_starts_with($form, 'pengkajian-ranap-') &&
+                    in_array($form, [
+                        'pengkajian-ranap-dewasa',
+                        'pengkajian-ranap-anak',
+                    ], true)
+                ) {
+                    $fisikDokter = DB::table('medicalrecord.sirmed_pemeriksaan_fisik_dokter')
+                        ->where('KUNJUNGAN', $kunjungan)
+                        ->where('STATUS', 1)
+                        ->first();
+
+                    $labelPemeriksaan = [
+                        'kepala'  => 'Kepala',
+                        'mata'    => 'Mata',
+                        'tht'     => 'THT',
+                        'leher'   => 'Leher',
+                        'mulut'   => 'Mulut',
+                        'jantung' => 'Jantung',
+                        'thorax'  => 'Thorax',
+                        'abdomen' => 'Abdomen',
+                        'kulit'   => 'Kulit',
+                        'tulang'  => 'Tulang',
+                        'saraf'   => 'Saraf',
+                        'gar'     => 'Genitalia, Anus, dan Rektum',
+                    ];
+
+                    $deskripsi = ['Pemeriksaan Fisik Dokter'];
+
+                    foreach ($labelPemeriksaan as $field => $label) {
+                        $kolom = strtoupper($field);
+
+                        // Jika baris atau nilainya kosong, anggap Normal.
+                        $nilai = $fisikDokter->{'PF_' . $kolom} ?? '1';
+                        $normal = (string) $nilai !== '0';
+
+                        $baris = $label . ': ' . ($normal ? 'Normal' : 'Tidak Normal');
+
+                        $detail = trim((string) (
+                            $fisikDokter->{'PF_' . $kolom . '_DETAIL'} ?? ''
+                        ));
+
+                        if ($detail !== '') {
+                            $baris .= ' — ' . $detail;
+                        }
+
+                        $deskripsi[] = $baris;
+                    }
+
+                    $keterangan = trim((string) ($fisikDokter->KETERANGAN ?? ''));
+
+                    if ($keterangan !== '') {
+                        $deskripsi[] = 'Keterangan Lainnya: ' . $keterangan;
+                    }
+
+                    $nomorPendaftaran = DB::table('pendaftaran.kunjungan')
+                        ->where('NOMOR', $kunjungan)
+                        ->value('NOPEN');
+
+                    DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
+                        [
+                            'KUNJUNGAN' => $kunjungan,
+                            'PENDAFTARAN' => $nomorPendaftaran,
+                        ],
+                        [
+                            'DESKRIPSI' => implode('<br>', $deskripsi),
+                            'OLEH' => auth()->id(),
+                            'STATUS' => 1,
+                        ]
+                    );
+                }
+
+                // KHUSUS PENGKAJIAN RAWAT INAP
+                if (
+                    str_starts_with($form, 'pengkajian-ranap-') &&
+                    $form === 'pengkajian-ranap-obsgyn'
+                ) {
+                    $kunjunganObsgyn = $request->NOKUNJ ?? $kunjungan;
+
+                    $pemeriksaanObsgyn = DB::table('medicalrecord.sirmed_pemeriksaan_obsgyn')
+                        ->where('KUNJUNGAN', $kunjunganObsgyn)
+                        ->where('STATUS', 1)
+                        ->first();
+
+                    $deskripsi = [];
+
+                    if (!empty($pemeriksaanObsgyn?->FISIK)) {
+                        $deskripsi[] = 'Pemeriksaan Fisik: ' . $pemeriksaanObsgyn->FISIK;
+                    } else {
+                        $deskripsi[] = 'Pemeriksaan Fisik: -';
+                    }
+
+                    if (!empty($pemeriksaanObsgyn?->OBSTETRI)) {
+                        $deskripsi[] = 'Pemeriksaan Obstetri: ' . $pemeriksaanObsgyn->OBSTETRI;
+                    } else {
+                        $deskripsi[] = 'Pemeriksaan Obstetri: -';
+                    }
+
+                    if (!empty($pemeriksaanObsgyn?->GYNEKOLOGI)) {
+                        $deskripsi[] = 'Pemeriksaan Gynekologi: ' . $pemeriksaanObsgyn->GYNEKOLOGI;
+                    } else {
+                        $deskripsi[] = 'Pemeriksaan Gynekologi: -';
+                    }
+
+                    if (!empty($deskripsi)) {
+                        $nomorPendaftaran = $pemeriksaanObsgyn->PENDAFTARAN
+                            ?? DB::table('pendaftaran.kunjungan')
+                                ->where('NOMOR', $kunjunganObsgyn)
+                                ->value('NOPEN');
+
+                        DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
+                            [
+                                'KUNJUNGAN' => $kunjunganObsgyn,
+                                'PENDAFTARAN' => $nomorPendaftaran,
+                            ],
+                            [
+                                'DESKRIPSI' => implode('<br>', $deskripsi),
+                                'OLEH' => auth()->id(),
+                                'STATUS' => 1,
+                            ]
+                        );
+                    }
+                }
+
                 // Hanya berlaku untuk sub DOKTER
                 if ($sub === 'DOKTER') {
 

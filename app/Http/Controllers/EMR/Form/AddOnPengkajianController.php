@@ -4619,57 +4619,57 @@ class AddOnPengkajianController extends Controller
                 $data
             );
 
-            $labelPemeriksaan = [
-                'kepala'  => 'Kepala',
-                'mata'    => 'Mata',
-                'tht'     => 'THT',
-                'leher'   => 'Leher',
-                'mulut'   => 'Mulut',
-                'jantung' => 'Jantung',
-                'thorax'  => 'Thorax',
-                'abdomen' => 'Abdomen',
-                'kulit'   => 'Kulit',
-                'tulang'  => 'Tulang',
-                'saraf'   => 'Saraf',
-                'gar'     => 'Genitalia, Anus, dan Rektum',
-            ];
+            // $labelPemeriksaan = [
+            //     'kepala'  => 'Kepala',
+            //     'mata'    => 'Mata',
+            //     'tht'     => 'THT',
+            //     'leher'   => 'Leher',
+            //     'mulut'   => 'Mulut',
+            //     'jantung' => 'Jantung',
+            //     'thorax'  => 'Thorax',
+            //     'abdomen' => 'Abdomen',
+            //     'kulit'   => 'Kulit',
+            //     'tulang'  => 'Tulang',
+            //     'saraf'   => 'Saraf',
+            //     'gar'     => 'Genitalia, Anus, dan Rektum',
+            // ];
 
-            $deskripsi = ['Pemeriksaan Fisik Dokter'];
+            // $deskripsi = ['Pemeriksaan Fisik Dokter'];
 
-            foreach ($labelPemeriksaan as $field => $label) {
-                $normal = (string) $request->input('pf_' . $field, '0') === '1';
-                $baris = $label . ': ' . ($normal ? 'Normal' : 'Tidak Normal');
+            // foreach ($labelPemeriksaan as $field => $label) {
+            //     $normal = (string) $request->input('pf_' . $field, '0') === '1';
+            //     $baris = $label . ': ' . ($normal ? 'Normal' : 'Tidak Normal');
 
-                $detail = trim((string) $request->input('pf_' . $field . '_detail', ''));
+            //     $detail = trim((string) $request->input('pf_' . $field . '_detail', ''));
 
-                if ($detail !== '') {
-                    $baris .= ' — ' . $detail;
-                }
+            //     if ($detail !== '') {
+            //         $baris .= ' — ' . $detail;
+            //     }
 
-                $deskripsi[] = $baris;
-            }
+            //     $deskripsi[] = $baris;
+            // }
 
-            $keterangan = trim((string) $request->input('keterangan', ''));
+            // $keterangan = trim((string) $request->input('keterangan', ''));
 
-            if ($keterangan !== '') {
-                $deskripsi[] = 'Keterangan Lainnya: ' . $keterangan;
-            }
+            // if ($keterangan !== '') {
+            //     $deskripsi[] = 'Keterangan Lainnya: ' . $keterangan;
+            // }
 
-            $nomorPendaftaran = DB::table('pendaftaran.kunjungan')
-                ->where('NOMOR', $KUNJUNGAN)
-                ->value('NOPEN');
+            // $nomorPendaftaran = DB::table('pendaftaran.kunjungan')
+            //     ->where('NOMOR', $KUNJUNGAN)
+            //     ->value('NOPEN');
 
-            DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
-                [
-                    'KUNJUNGAN' => $KUNJUNGAN,
-                    'PENDAFTARAN' => $nomorPendaftaran,
-                ],
-                [
-                    'DESKRIPSI' => implode('<br>', $deskripsi),
-                    'OLEH' => $oleh,
-                    'STATUS' => 1,
-                ]
-            );
+            // DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
+            //     [
+            //         'KUNJUNGAN' => $KUNJUNGAN,
+            //         'PENDAFTARAN' => $nomorPendaftaran,
+            //     ],
+            //     [
+            //         'DESKRIPSI' => implode('<br>', $deskripsi),
+            //         'OLEH' => $oleh,
+            //         'STATUS' => 1,
+            //     ]
+            // );
 
             DB::commit();
             $transaksiDimulai = false;
@@ -6885,40 +6885,40 @@ class AddOnPengkajianController extends Controller
                 ]
             );
 
-            $deskripsi = [];
+            // $deskripsi = [];
 
-            if (!empty($request->pfisik)) {
-                $deskripsi[] =
-                    '<b>Pemeriksaan Fisik:</b> ' . $request->pfisik;
-            }
+            // if (!empty($request->pfisik)) {
+            //     $deskripsi[] =
+            //         '<b>Pemeriksaan Fisik:</b> ' . $request->pfisik;
+            // }
 
-            if (!empty($request->pobs)) {
-                $deskripsi[] =
-                    '<b>Pemeriksaan Obstetri:</b> ' . $request->pobs;
-            }
+            // if (!empty($request->pobs)) {
+            //     $deskripsi[] =
+            //         '<b>Pemeriksaan Obstetri:</b> ' . $request->pobs;
+            // }
 
-            if (!empty($request->pgyn)) {
-                $deskripsi[] =
-                    '<b>Pemeriksaan Gynekologi:</b> ' . $request->pgyn;
-            }
+            // if (!empty($request->pgyn)) {
+            //     $deskripsi[] =
+            //         '<b>Pemeriksaan Gynekologi:</b> ' . $request->pgyn;
+            // }
 
-            if (!empty($deskripsi)) {
+            // if (!empty($deskripsi)) {
 
-                $deskripsiText = implode('<br>', $deskripsi);
+            //     $deskripsiText = implode('<br>', $deskripsi);
 
-                DB::table('medicalrecord.pemeriksaan_fisik')
-                    ->updateOrInsert(
-                        [
-                            'KUNJUNGAN' => $KUNJUNGAN,
-                            'PENDAFTARAN' => DB::table('pendaftaran.kunjungan')->where('NOMOR', $KUNJUNGAN)->value('NOPEN'),
-                        ],
-                        [
-                            'DESKRIPSI' => $deskripsiText,
-                            'OLEH' => auth()->id(),
-                            'STATUS' => 1,
-                        ]
-                    );
-            }
+            //     DB::table('medicalrecord.pemeriksaan_fisik')
+            //         ->updateOrInsert(
+            //             [
+            //                 'KUNJUNGAN' => $KUNJUNGAN,
+            //                 'PENDAFTARAN' => DB::table('pendaftaran.kunjungan')->where('NOMOR', $KUNJUNGAN)->value('NOPEN'),
+            //             ],
+            //             [
+            //                 'DESKRIPSI' => $deskripsiText,
+            //                 'OLEH' => auth()->id(),
+            //                 'STATUS' => 1,
+            //             ]
+            //         );
+            // }
 
             DB::commit();
 

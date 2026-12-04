@@ -3093,8 +3093,7 @@ class ResumeRanapController extends Controller
                 'NIP_DPJP' => $kunjunganUtama->NIP_DOKTER ?? '',
 
                 'TGL_FINAL' => $record->tgl_difinal ? $formatTanggalJam($record->tgl_difinal) : '',
-                'TGL_SURAT' => $record->tgl_difinal ? $formatTanggal($record->tgl_difinal) : '',
-
+                'TGL_SURAT' => $kunjunganUtama->TGLKELUAR ? $formatTanggal($kunjunganUtama->TGLKELUAR) : ($record->tgl_difinal ? $formatTanggal($record->tgl_difinal) : ''),
                 // TANGGAL CETAK
                 'TANGGAL_CETAK' => now('Asia/Jakarta')
                     ->locale('id')
