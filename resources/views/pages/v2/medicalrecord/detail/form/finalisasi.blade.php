@@ -503,15 +503,15 @@
 
         if (data?.STATUS == 2 && data?.REASON == null) {
             $finalIdentity.empty().html(
-                date_created ? `<small>Difinalisasi oleh ${nama_created}<br>Pada ${formatWaktuFinal(date_created)}</small>` : ``
+                date_created ? `<small>Difinalisasi oleh ${nama_created}</small>` : ``
             );
         } else if (data?.STATUS == 2 && data?.REASON != null) {
             $finalIdentity.empty().html(
-                date_updated ? `<small>Difinalisasi ulang oleh ${nama_updated}<br>Pada ${formatWaktuFinal(date_updated)}</small>` : ``
+                date_updated ? `<small>Difinalisasi oleh ${nama_updated}</small>` : ``
             );
         } else if (data?.STATUS == 1) {
             $finalIdentity.empty().html(
-                date_updated ? `<small>Dibatal finalisasi oleh ${nama_updated}<br>Pada ${formatWaktuFinal(date_updated)}</small>` : ``
+                date_updated ? `<small>Dibatal finalisasi oleh ${nama_updated}</small>` : ``
             );
         } else {
             $finalIdentity.empty().html('');

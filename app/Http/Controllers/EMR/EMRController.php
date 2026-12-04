@@ -1300,7 +1300,7 @@ class EMRController extends Controller
             })
             ->where('pp.NORM', $NORM)
             ->where('pp.STATUS', '!=', 0)
-            ->orderBy('pp.TANGGAL', 'DESC')
+            ->orderBy('pk.MASUK', 'DESC')
             ->distinct()
             ->get();
 
