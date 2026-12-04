@@ -3,7 +3,7 @@
         <div class="form-check mb-0 flex-shrink-0">
             <input class="form-check-input check-primary" type="checkbox" id="sg_must">
             <label class="form-check-label ms-1">
-                <small class="mb-2 fw-bold">Assesmen Nutrisi Pasien Dewasa (Mainutrition Screening Tool / MUST)</small>
+                <small class="mb-2 fw-bold">Assesmen Nutrisi Pasien Dewasa (Mainutrition Screening Tool / MST)</small>
             </label>
         </div>
     </div>

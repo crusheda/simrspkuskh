@@ -1626,6 +1626,8 @@ class RINeonatusPrintService implements PrintDataInterface
                         1 => 'Spontan',
                         2 => 'Bagging',
                         3 => 'Ventilator',
+                        4 => 'CPAP',
+                        5 => 'NC',
                     ]
                 );
 

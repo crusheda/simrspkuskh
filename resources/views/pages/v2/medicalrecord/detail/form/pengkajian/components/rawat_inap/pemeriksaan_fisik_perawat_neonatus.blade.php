@@ -34,6 +34,18 @@
                                 Ventilator
                             </label>
                         </div>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input single-checkbox" type="checkbox" name="pfn_un" value="4">
+                            <label class="form-check-label">
+                                CPAP
+                            </label>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input single-checkbox" type="checkbox" name="pfn_un" value="5">
+                            <label class="form-check-label">
+                                NC
+                            </label>
+                        </div>
                     </div>
                 </div>
                 <div class="form-group mb-3">
@@ -62,25 +74,25 @@
                     <h6>Inspeksi</h6>
                     <div class="d-flex align-items-center flex-wrap gap-3">
                         <div class="form-check mb-0">
-                            <input class="form-check-input single-checkbox" type="checkbox" name="pfn_in" value="4">
+                            <input class="form-check-input multi-checkbox" type="checkbox" name="pfn_in" value="4">
                             <label class="form-check-label">
                                 Normal
                             </label>
                         </div>
                         <div class="form-check mb-0">
-                            <input class="form-check-input single-checkbox" type="checkbox" name="pfn_in" value="1">
+                            <input class="form-check-input multi-checkbox" type="checkbox" name="pfn_in" value="1">
                             <label class="form-check-label">
                                 Lendir
                             </label>
                         </div>
                         <div class="form-check mb-0">
-                            <input class="form-check-input single-checkbox" type="checkbox" name="pfn_in" value="2">
+                            <input class="form-check-input multi-checkbox" type="checkbox" name="pfn_in" value="2">
                             <label class="form-check-label">
                                 Nafas cuping hidung
                             </label>
                         </div>
                         <div class="form-check mb-0">
-                            <input class="form-check-input single-checkbox" type="checkbox" name="pfn_in" value="3">
+                            <input class="form-check-input multi-checkbox" type="checkbox" name="pfn_in" value="3">
                             <label class="form-check-label">
                                 Retraksi Dada
                             </label>
@@ -1080,13 +1092,23 @@
                     // CHECKBOX
                     // ==================================================
 
+                    // if ($el.is(':checkbox')) {
+
+                    //     $el.prop(
+                    //         'checked',
+                    //         String($el.val()) === String(value)
+                    //     );
+
+                    //     return;
+                    // }
                     if ($el.is(':checkbox')) {
+                        const selected = name === 'pfn_in'
+                            ? (Array.isArray(value)
+                                ? value.map(String)
+                                : String(value ?? '').split(',').filter(Boolean))
+                            : [String(value ?? '')];
 
-                        $el.prop(
-                            'checked',
-                            String($el.val()) === String(value)
-                        );
-
+                        $el.prop('checked', selected.includes(String($el.val())));
                         return;
                     }
 
@@ -1157,19 +1179,30 @@
             // CHECKBOX
             // ==================================================
 
+            // if ($el.is(':checkbox')) {
+
+            //     /*
+            //      * Karena menggunakan single-checkbox,
+            //      * hanya checkbox yang terpilih yang disimpan.
+            //      */
+
+            //     if ($el.is(':checked')) {
+            //         data[name] = $el.val();
+            //     } else if (data[name] === undefined) {
+            //         data[name] = null;
+            //     }
+
+            //     return;
+            // }
             if ($el.is(':checkbox')) {
-
-                /*
-                 * Karena menggunakan single-checkbox,
-                 * hanya checkbox yang terpilih yang disimpan.
-                 */
-
-                if ($el.is(':checked')) {
+                if (name === 'pfn_in') {
+                    if (!Array.isArray(data[name])) data[name] = [];
+                    if ($el.is(':checked')) data[name].push($el.val());
+                } else if ($el.is(':checked')) {
                     data[name] = $el.val();
                 } else if (data[name] === undefined) {
                     data[name] = null;
                 }
-
                 return;
             }
 
@@ -1314,7 +1347,8 @@
 
     $(document).on(
         'change',
-        '#form_pemeriksaan_fisik_perawat_neonatus .single-checkbox',
+        // '#form_pemeriksaan_fisik_perawat_neonatus .single-checkbox',
+        '#form_pemeriksaan_fisik_perawat_neonatus .single-checkbox, #form_pemeriksaan_fisik_perawat_neonatus .multi-checkbox',
         function () {
 
             const name = $(this).attr('name');
@@ -1327,15 +1361,21 @@
              * Hanya satu pilihan untuk setiap name.
              */
 
-            if ($(this).is(':checked')) {
+            // if ($(this).is(':checked')) {
 
+            //     $form
+            //         .find(
+            //             'input.single-checkbox[name="' + name + '"]'
+            //         )
+            //         .not(this)
+            //         .prop('checked', false);
+
+            // }
+            if ($(this).hasClass('single-checkbox') && $(this).is(':checked')) {
                 $form
-                    .find(
-                        'input.single-checkbox[name="' + name + '"]'
-                    )
+                    .find('input.single-checkbox[name="' + name + '"]')
                     .not(this)
                     .prop('checked', false);
-
             }
 
             simpanPemeriksaanFisikNeonatus();

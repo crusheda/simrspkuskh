@@ -4619,6 +4619,58 @@ class AddOnPengkajianController extends Controller
                 $data
             );
 
+            $labelPemeriksaan = [
+                'kepala'  => 'Kepala',
+                'mata'    => 'Mata',
+                'tht'     => 'THT',
+                'leher'   => 'Leher',
+                'mulut'   => 'Mulut',
+                'jantung' => 'Jantung',
+                'thorax'  => 'Thorax',
+                'abdomen' => 'Abdomen',
+                'kulit'   => 'Kulit',
+                'tulang'  => 'Tulang',
+                'saraf'   => 'Saraf',
+                'gar'     => 'Genitalia, Anus, dan Rektum',
+            ];
+
+            $deskripsi = ['Pemeriksaan Fisik Dokter'];
+
+            foreach ($labelPemeriksaan as $field => $label) {
+                $normal = (string) $request->input('pf_' . $field, '0') === '1';
+                $baris = $label . ': ' . ($normal ? 'Normal' : 'Tidak Normal');
+
+                $detail = trim((string) $request->input('pf_' . $field . '_detail', ''));
+
+                if ($detail !== '') {
+                    $baris .= ' — ' . $detail;
+                }
+
+                $deskripsi[] = $baris;
+            }
+
+            $keterangan = trim((string) $request->input('keterangan', ''));
+
+            if ($keterangan !== '') {
+                $deskripsi[] = 'Keterangan Lainnya: ' . $keterangan;
+            }
+
+            $nomorPendaftaran = DB::table('pendaftaran.kunjungan')
+                ->where('NOMOR', $KUNJUNGAN)
+                ->value('NOPEN');
+
+            DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
+                [
+                    'KUNJUNGAN' => $KUNJUNGAN,
+                    'PENDAFTARAN' => $nomorPendaftaran,
+                ],
+                [
+                    'DESKRIPSI' => implode('<br>', $deskripsi),
+                    'OLEH' => $oleh,
+                    'STATUS' => 1,
+                ]
+            );
+
             DB::commit();
             $transaksiDimulai = false;
 
@@ -9404,8 +9456,11 @@ class AddOnPengkajianController extends Controller
                 'pfn_tn_freq' =>
                     $pernafasan->TIPE_NAFAS_FREKUENSI ?? null,
 
-                'pfn_in' =>
-                    $pernafasan->INSPEKSI ?? null,
+                // 'pfn_in' =>
+                //     $pernafasan->INSPEKSI ?? null,
+                'pfn_in' => $pernafasan->INSPEKSI
+                    ? array_map('intval', explode(',', (string) $pernafasan->INSPEKSI))
+                    : [],
 
                 'pfn_pl' =>
                     $pernafasan->PALPASI ?? null,
@@ -9634,8 +9689,12 @@ class AddOnPengkajianController extends Controller
                     'TIPE_NAFAS_FREKUENSI'
                         => $request->input('pfn_tn_freq'),
 
-                    'INSPEKSI'
-                        => $request->input('pfn_in'),
+                    // 'INSPEKSI'
+                    //     => $request->input('pfn_in'),
+
+                    'INSPEKSI' => collect((array) $request->input('pfn_in', []))
+                        ->filter(fn ($value) => in_array((int) $value, [1, 2, 3, 4], true))
+                        ->unique()->implode(',') ?: null,
 
                     'PALPASI'
                         => $request->input('pfn_pl'),
