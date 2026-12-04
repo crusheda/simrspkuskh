@@ -375,14 +375,16 @@ class ResumeRanapController extends Controller
             // ==========================================================
             // 2. IDENTIFIKASI KUNJUNGAN NEONATUS
             // ==========================================================
-
             $RUANGAN_NICU = '102030203';
             $RUANGAN_KEBIDANAN = '102030106';
 
             $isKunjunganNICU = (string) $kunjunganUtama->RUANGAN === $RUANGAN_NICU;
             $isKunjunganKebidanan = (string) $kunjunganUtama->RUANGAN === $RUANGAN_KEBIDANAN;
 
-            $isNeonatal = $isKunjunganNICU || $isKunjunganKebidanan;
+            // Default neonatal hanya untuk kunjungan NICU.
+            // Kunjungan Kebidanan akan ditentukan setelah pencarian
+            // kunjungan NICU sebelumnya selesai.
+            $isNeonatal = $isKunjunganNICU;
 
             $kunjunganNeonatus = null;
             $kunjunganMutasiKebidanan = null;
@@ -443,7 +445,7 @@ class ResumeRanapController extends Controller
             }
 
             // ==========================================================
-            // 4. JIKA KUNJUNGAN KEBIDANAN, CARI KUNJUNGAN NICU SEBELUMNYA
+            // 4. JIKA KUNJUNGAN KEBIDANAN, CEK KUNJUNGAN NICU SEBELUMNYA
             // ==========================================================
 
             if ($isKunjunganKebidanan) {
@@ -464,14 +466,28 @@ class ResumeRanapController extends Controller
                     )
                     ->first();
 
-                if (!$kunjunganNeonatus) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Data kunjungan NICU sebelumnya tidak ditemukan.',
-                        'data' => null,
-                        'old' => collect(),
-                        'ref' => [],
-                    ], 404);
+                if ($kunjunganNeonatus) {
+
+                    // ==================================================
+                    // KASUS 1:
+                    // KEBIDANAN DENGAN RIWAYAT NICU
+                    // PERTAHANKAN MEKANISME NEONATAL
+                    // ==================================================
+
+                    $isNeonatal = true;
+
+                } else {
+
+                    // ==================================================
+                    // KASUS 2:
+                    // KEBIDANAN TANPA RIWAYAT NICU
+                    // GUNAKAN MEKANISME RAWAT INAP BIASA
+                    // DARI POLI / RAWAT DARURAT
+                    // ==================================================
+
+                    $isNeonatal = false;
+
+                    $kunjunganNeonatus = null;
                 }
             }
 

@@ -266,11 +266,68 @@ class FinalisasiController extends Controller
 
             /*
             |--------------------------------------------------------------------------
-            | FINALISASI & VALIDATION
+            | PENENTUAN TGL_FORM
             |--------------------------------------------------------------------------
             */
-            if (str_starts_with($form, 'pengkajian-ranap-')) { // KHUSUS SEMUA FORM RAWAT INAP TGL FINALISASI ADALAH 15 JAM SETELAH PASIEN MASUK RANAP
-                $created = Carbon::parse($getKunjungan->TGL_MASUK)->addHours(15);
+
+            $tglMasuk = Carbon::parse($getKunjungan->TGL_MASUK);
+            $waktuSekarang = now();
+
+            $created = $waktuSekarang;
+
+            // KHUSUS PENGKAJIAN RAWAT INAP
+            if (str_starts_with($form, 'pengkajian-ranap-')) {
+
+                // Hanya berlaku untuk sub DOKTER
+                if ($sub === 'DOKTER') {
+
+                    $jamMasuk = $tglMasuk->format('H:i:s');
+
+                    // Jika pasien masuk sebelum pukul 21:00
+                    if ($jamMasuk < '21:00:00') {
+
+                        $created = $tglMasuk->copy()
+                            ->setTimeFromTimeString($jamMasuk)
+                            ->addMinutes(30);
+
+                    }
+                    // Jika pasien masuk pukul 21:00 sampai 23:59
+                    else {
+
+                        $created = $tglMasuk->copy()
+                            ->addHours(10);
+                    }
+                }
+            }
+
+            // PENGKAJIAN RAWAT JALAN DAN RADAR
+            elseif (
+                str_starts_with($form, 'pengkajian-rajal-') ||
+                str_starts_with($form, 'pengkajian-radar')
+            ) {
+
+                // Jika tanggal masuk dan tanggal finalisasi masih sama,
+                // gunakan waktu sekarang.
+                if ($tglMasuk->isSameDay($waktuSekarang)) {
+
+                    $created = $waktuSekarang->copy();
+
+                } else {
+
+                    // Ambil tanggal dan jam masuk, kemudian tambahkan 15 menit.
+                    $batasWaktu = $tglMasuk->copy()->addMinutes(15);
+
+                    // Jika penambahan 15 menit melewati hari masuk,
+                    // gunakan TGL_MASUK itu sendiri.
+                    if (!$batasWaktu->isSameDay($tglMasuk)) {
+
+                        $created = $tglMasuk->copy();
+
+                    } else {
+
+                        $created = $batasWaktu;
+                    }
+                }
             }
 
             if ($finalisasi) {
@@ -279,6 +336,7 @@ class FinalisasiController extends Controller
                     ->where('ID', $finalisasi->ID)
                     ->update([
                         'STATUS' => 2,
+                        'TGL_FORM'     => $created,
                         'USER_UPDATED' => auth()->id(),
                         'UPDATED' => now(),
                         // 'REASON' => null,
@@ -288,14 +346,14 @@ class FinalisasiController extends Controller
 
                 DB::table('simrspku_pengkajian.finalisasi')
                     ->insert([
-                        'KUNJUNGAN' => $kunjungan,
-                        'FORM' => $form,
-                        'SUB' => $sub,
+                        'KUNJUNGAN'    => $kunjungan,
+                        'FORM'         => $form,
+                        'SUB'          => $sub,
+                        'TGL_FORM'     => $created,
                         'USER_CREATED' => auth()->id(),
                         'USER_UPDATED' => auth()->id(),
-                        'CREATED' => $created,
-                        'STATUS' => 2,
-                        // 'REASON' => null,
+                        'CREATED'      => now(),
+                        'STATUS'       => 2,
                     ]);
             }
 

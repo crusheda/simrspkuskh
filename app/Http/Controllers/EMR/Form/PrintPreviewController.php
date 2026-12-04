@@ -661,85 +661,101 @@ class PrintPreviewController extends Controller
         | DATA FINALISASI DAN TANGGAL PENGISIAN
         |--------------------------------------------------------------------------
         */
+
         $namaFinalisasi = $finalisasi->NAMA_USER_FINALISASI ?? '-';
+
         $tanggalFinalisasi = '-';
         $tanggalFinalisasiTTE = '-';
         $jamFinalisasi = '-';
-        $tanggalPengisian = '-';
+        $tglPengisian = '-';
         $jamPengisian = '-';
 
-        if (!empty($finalisasi->CREATED)) {
+        if ($finalisasi) {
 
             $tanggalKunjungan = !empty($pasien->TGLKUNJUNGAN)
                 ? Carbon::parse($pasien->TGLKUNJUNGAN)
                 : null;
 
-            $tanggalFinal = Carbon::parse($finalisasi->CREATED);
-
             /*
             |--------------------------------------------------------------------------
-            | KLAUSUL SELISIH WAKTU
+            | PRIORITAS TGL_FORM, FALLBACK KE CREATED
             |--------------------------------------------------------------------------
             */
 
-            if (
-                $tanggalKunjungan &&
-                $tanggalKunjungan->diffInHours($tanggalFinal) >= 24
-            ) {
+            $tanggalFinal = !empty($finalisasi->TGL_FORM)
+                ? Carbon::parse($finalisasi->TGL_FORM)
+                : (
+                    !empty($finalisasi->CREATED)
+                        ? Carbon::parse($finalisasi->CREATED)
+                        : null
+                );
 
-                // Jika selisih >= 24 jam
-                $tanggalPengisianCarbon = $tanggalKunjungan
+            if ($tanggalFinal) {
+
+                /*
+                |--------------------------------------------------------------------------
+                | KLAUSUL SELISIH WAKTU
+                |--------------------------------------------------------------------------
+                */
+
+                if (
+                    $tanggalKunjungan &&
+                    $tanggalKunjungan->diffInHours($tanggalFinal) >= 24
+                ) {
+
+                    $tanggalPengisianCarbon = $tanggalKunjungan
+                        ->copy()
+                        ->addHours(15);
+
+                } else {
+
+                    $tanggalPengisianCarbon = $tanggalFinal->copy();
+                }
+
+                /*
+                |--------------------------------------------------------------------------
+                | FORMAT TANGGAL DAN JAM
+                |--------------------------------------------------------------------------
+                */
+
+                $tanggalFinalisasi = $tanggalPengisianCarbon
                     ->copy()
-                    ->addHours(15);
+                    ->locale('id')
+                    ->isoFormat('dddd, D MMMM YYYY');
 
-            } else {
+                $tanggalFinalisasiTTE = $tanggalPengisianCarbon
+                    ->copy()
+                    ->locale('id')
+                    ->isoFormat('D MMMM YYYY');
 
-                // Jika selisih < 24 jam
-                $tanggalPengisianCarbon = $tanggalFinal
-                    ->copy();
+                $jamFinalisasi = $tanggalPengisianCarbon
+                    ->copy()
+                    ->isoFormat('[Pukul] H:mm') . ' WIB';
+
+                // Tanggal Kunjungan
+                $tglKunjungan = $tanggalKunjungan
+                    ? $tanggalKunjungan->copy()
+                        ->locale('id')
+                        ->isoFormat('D MMMM YYYY')
+                    : '-';
+
+                // Jam Kunjungan
+                $jamKunjungan = $tanggalKunjungan
+                    ? $tanggalKunjungan->copy()
+                        ->isoFormat('[Pukul] H:mm') . ' WIB'
+                    : '-';
+
+                // Tanggal Pengisian
+                $tglPengisian = $tanggalPengisianCarbon
+                    ->copy()
+                    ->locale('id')
+                    ->isoFormat('D MMMM YYYY');
+
+                // Jam Pengisian
+                $jamPengisian = $tanggalPengisianCarbon
+                    ->copy()
+                    ->isoFormat('[Pukul] H:mm') . ' WIB';
             }
-
-            /*
-            |--------------------------------------------------------------------------
-            | FORMAT TANGGAL DAN JAM
-            |--------------------------------------------------------------------------
-            */
-
-            $tanggalFinalisasi = $tanggalPengisianCarbon
-                ->copy()
-                ->locale('id')
-                ->isoFormat('dddd, D MMMM YYYY');
-
-            $tanggalFinalisasiTTE = $tanggalPengisianCarbon
-                ->copy()
-                ->locale('id')
-                ->isoFormat('D MMMM YYYY');
-
-            $jamFinalisasi = $tanggalPengisianCarbon
-                ->copy()
-                ->isoFormat('[Pukul] H:mm') . ' WIB';
-
-            // Tanggal Kunjungan
-            $tglKunjungan = $tanggalKunjungan
-                ->copy()
-                ->locale('id')
-                ->isoFormat('D MMMM YYYY');
-
-            // Jam Kunjungan
-            $jamKunjungan = $tanggalKunjungan
-                ->copy()
-                ->isoFormat('[Pukul] H:mm') . ' WIB';
-
-            // Tanggal Pengisian
-            $tglPengisian = $tanggalPengisianCarbon
-                ->copy()
-                ->locale('id')
-                ->isoFormat('D MMMM YYYY');
-
-            // Jam Pengisian
-            $jamPengisian = $tanggalPengisianCarbon
-                ->copy()
-                ->isoFormat('[Pukul] H:mm') . ' WIB';
         }
 
         /*
