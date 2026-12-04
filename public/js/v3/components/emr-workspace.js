@@ -719,8 +719,11 @@
                 record.tglMasuk = data.tglMasuk;
             }
 
-            if (data.tglKeluar) {
-                record.tglKeluar = data.tglKeluar;
+            // if (data.tglKeluar) {
+            //     record.tglKeluar = data.tglKeluar;
+            // }
+            if (Object.prototype.hasOwnProperty.call(data, 'tglKeluar')) {
+                record.tglKeluar = data.tglKeluar || '';
             }
 
             if (data.statusKunjungan) {

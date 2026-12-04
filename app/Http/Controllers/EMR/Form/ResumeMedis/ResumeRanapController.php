@@ -1766,6 +1766,9 @@ class ResumeRanapController extends Controller
 
             $data = [];
 
+            // ID record wajib dikirim untuk kebutuhan kontrol tombol Hapus Resume.
+            $data['id'] = $record->id;
+
             foreach (self::FIELDS as $field) {
                 $data[$field] = $record->{$field} ?? null;
             }
@@ -2151,16 +2154,10 @@ class ResumeRanapController extends Controller
                  */
                 $record = DB::table(self::TABLE)
                     ->where('kunjungan', $kunjungan)
+                    ->where('status', 1)
                     ->orderByDesc('id')
                     ->lockForUpdate()
                     ->first();
-
-                /*
-                 * Jika data sudah tidak aktif.
-                 */
-                if ($record && (int) $record->status !== 1) {
-                    return 'inactive';
-                }
 
                 /*
                  * Jika sudah final, tidak boleh disimpan ulang.
@@ -2263,19 +2260,31 @@ class ResumeRanapController extends Controller
      * POST:
      * /api/v2/emr/resume/ranap/{kunjungan}/batal-final
      */
-    public function batalFinal($kunjungan)
+    public function batalFinal(Request $request, $kunjungan)
     {
-        if (!Auth::check()) {
+        $userId = Auth::id();
+
+        if (!$userId) {
             return response()->json([
                 'success' => false,
                 'message' => 'Sesi pengguna tidak ditemukan. Silakan login kembali.',
             ], 401);
         }
 
+        $validated = $request->validate([
+            'alasan_batal_final' => 'required|string|min:3|max:255',
+        ], [
+            'alasan_batal_final.required' => 'Alasan Batal Final wajib diisi.',
+            'alasan_batal_final.min' => 'Alasan Batal Final minimal 3 karakter.',
+            'alasan_batal_final.max' => 'Alasan Batal Final maksimal 255 karakter.',
+        ]);
+
         try {
-
-            $result = DB::transaction(function () use ($kunjungan) {
-
+            $result = DB::transaction(function () use (
+                $kunjungan,
+                $validated,
+                $userId
+            ) {
                 $record = DB::table(self::TABLE)
                     ->where('kunjungan', $kunjungan)
                     ->where('status', 1)
@@ -2291,33 +2300,27 @@ class ResumeRanapController extends Controller
                     return 'not_final';
                 }
 
-                /*
-                 * Batalkan finalisasi.
-                 * Data isian tidak dihapus.
-                 */
                 DB::table(self::TABLE)
                     ->where('id', $record->id)
                     ->update([
-
                         'final' => 0,
-
+                        'tgl_batal_final' => Carbon::now('Asia/Jakarta'),
+                        'alasan_batal_final' => trim($validated['alasan_batal_final']),
+                        'batal_final_oleh' => $userId,
                         'tgl_difinal' => null,
-
                     ]);
 
                 return 'success';
             });
 
             if ($result === 'not_found') {
-
                 return response()->json([
                     'success' => false,
-                    'message' => 'Data Resume Medis tidak ditemukan.',
+                    'message' => 'Data Resume Medis tidak ditemukan atau sudah dihapus.',
                 ], 404);
             }
 
             if ($result === 'not_final') {
-
                 return response()->json([
                     'success' => false,
                     'message' => 'Resume Medis belum difinalisasi.',
@@ -2334,12 +2337,97 @@ class ResumeRanapController extends Controller
             ]);
 
         } catch (Throwable $e) {
-
             report($e);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Gagal membatalkan finalisasi Resume Medis.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
+    /**
+     * ==========================================================
+     * HAPUS RESUME MEDIS RAWAT INAP
+     * ==========================================================
+     *
+     * POST:
+     * /api/v2/emr/resume/ranap/{kunjungan}/hapus
+     *
+     * Soft delete hanya pada tabel resume_rawat_inap.
+     */
+    public function hapusResume(Request $request, $kunjungan)
+    {
+        $userId = Auth::id();
+
+        if (!$userId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi pengguna tidak ditemukan. Silakan login kembali.',
+            ], 401);
+        }
+
+        $validated = $request->validate([
+            'alasan_hapus' => 'required|string|min:3|max:255',
+        ], [
+            'alasan_hapus.required' => 'Alasan penghapusan wajib diisi.',
+            'alasan_hapus.min' => 'Alasan penghapusan minimal 3 karakter.',
+            'alasan_hapus.max' => 'Alasan penghapusan maksimal 255 karakter.',
+        ]);
+
+        try {
+            $result = DB::transaction(function () use (
+                $kunjungan,
+                $validated,
+                $userId
+            ) {
+                $record = DB::table(self::TABLE)
+                    ->where('kunjungan', $kunjungan)
+                    ->where('status', 1)
+                    ->orderByDesc('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$record) {
+                    return 'not_found';
+                }
+
+                DB::table(self::TABLE)
+                    ->where('id', $record->id)
+                    ->where('status', 1)
+                    ->update([
+                        'status' => 0,
+                        'tgl_dihapus' => Carbon::now('Asia/Jakarta'),
+                        'alasan_hapus' => trim($validated['alasan_hapus']),
+                        'hapus_oleh' => $userId,
+                    ]);
+
+                return 'success';
+            });
+
+            if ($result === 'not_found') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data Resume Medis tidak ditemukan atau sudah dihapus.',
+                ], 404);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Resume Medis berhasil dihapus.',
+                'data' => [
+                    'kunjungan' => $kunjungan,
+                    'status' => 0,
+                ],
+            ]);
+
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal menghapus Resume Medis.',
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }

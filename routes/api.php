@@ -530,6 +530,7 @@ Route::prefix('v2')->middleware(['web','auth'])->group(function () { // SIRMED v
         Route::get('emr/resume/ranap/{kunjungan}', [ResumeRanapController::class, 'getData']);
         Route::post('emr/resume/ranap/{kunjungan}/simpan', [ResumeRanapController::class, 'simpanData']);
         Route::post('emr/resume/ranap/{kunjungan}/batal', [ResumeRanapController::class, 'batalFinal']);
+        Route::post('emr/resume/ranap/{kunjungan}/hapus', [ResumeRanapController::class, 'hapusResume']);
         Route::get('emr/resume/ranap/preview/{kunjungan}', [ResumeRanapController::class, 'printPreview']);
         Route::get('emr/resume/ranap/{kunjungan}/ttd-pasien', [ResumeRanapController::class, 'getTandaTanganPasien']);
         Route::post('emr/resume/ranap/{kunjungan}/ttd-pasien', [ResumeRanapController::class, 'simpanTandaTanganPasien']);

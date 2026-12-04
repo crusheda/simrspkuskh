@@ -1855,7 +1855,7 @@
                                                 namaRuangan: item.NAMARUANGAN ?? namaRuangan,
                                                 namaDokter: item.NAMADOKTER ?? namaDokter,
                                                 tglMasuk: item.TGLMASUK ?? tgl_masuk,
-                                                tglKeluar: item.TGLKELUAR ?? tgl_keluar,
+                                                tglKeluar: item.TGLKELUAR || null,
                                                 idAsuransi: item.IDASURANSI ?? idAsuransi,
                                                 namaAsuransi: item.NAMAASURANSI ?? namaAsuransi,
                                                 noAsuransi: item.NOASURANSI ?? noAsuransi,
@@ -1882,7 +1882,7 @@
                                             style="font-size:12px"
                                             data-bs-toggle="tooltip"
                                             title="Pasien didaftarkan ${dayjs(item.TGLDAFTAR).fromNow()}">
-                                            ${dayjs(item.TGLDAFTAR).format('DD MMMM YYYY, HH:mm WIB')}
+                                            ${dayjs(item.TGLMASUK).format('DD MMMM YYYY, HH:mm WIB')}
                                         </span>
                                     </div>
                                 </div>

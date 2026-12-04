@@ -785,38 +785,45 @@
 
             {{-- FOOTER --}}
             <div class="card-footer d-flex justify-content-left align-items-center flex-wrap gap-2">
+                <button
+                    type="button"
+                    class="btn btn-outline-danger d-none"
+                    id="btn_hapus_resume">
+                    <i class="ph-duotone ph-trash me-1"></i>
+                    Hapus/Reset Resume
+                </button>
+
                 <button type="button"
-                        class="btn btn-subtle-primary"
-                        id="btn_preview_resume_ranap">
+                    class="btn btn-subtle-primary"
+                    id="btn_preview_resume_ranap">
                     <i class="ph-duotone ph-file-pdf me-1"></i>
                     Preview Resume
                 </button>
-                    {{-- <button
-                        type="button"
-                        class="btn btn-success"
-                        id="btn_simpan_resume">
 
-                        <i class="ph-duotone ph-floppy-disk me-2"></i>
-                        Simpan
-                    </button> --}}
+                {{-- <button
+                    type="button"
+                    class="btn btn-success"
+                    id="btn_simpan_resume">
 
-                    <button
-                        type="button"
-                        class="btn btn-primary"
-                        id="btn_final_resume">
+                    <i class="ph-duotone ph-floppy-disk me-2"></i>
+                    Simpan
+                </button> --}}
 
-                        <i class="ph-duotone ph-paper-plane-tilt me-2"></i>
-                        Final Resume Medis
-                    </button>
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="btn_final_resume">
+                    <i class="ph-duotone ph-paper-plane-tilt me-2"></i>
+                    Final Resume Medis
+                </button>
 
-                    <button
-                        type="button"
-                        class="btn btn-danger d-none"
-                        id="btn_batal_final_resume">
-
-                        <i class="ph-duotone ph-lock-open me-2"></i>
-                        Batal Final
-                    </button>
+                <button
+                    type="button"
+                    class="btn btn-danger d-none"
+                    id="btn_batal_final_resume">
+                    <i class="ph-duotone ph-lock-open me-2"></i>
+                    Batal Final
+                </button>
 
             </div>
 
@@ -1071,6 +1078,102 @@
         </div>
 
     </div>
+
+    {{-- MODAL HAPUS RESUME --}}
+    <div class="modal fade" id="modal_hapus_resume" tabindex="-1"
+        aria-labelledby="modal_hapus_resume_label" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-danger" id="modal_hapus_resume_label">
+                        <i class="ph-duotone ph-trash me-2"></i>Hapus Resume Medis
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="alert alert-danger">
+                        <strong>Perhatian! Risiko kehilangan data.</strong>
+                        <p class="mb-0 mt-1">
+                            Resume Medis Rawat Inap akan dinonaktifkan dan tidak lagi
+                            ditampilkan sebagai resume aktif. Pastikan tindakan ini
+                            benar-benar diperlukan.
+                        </p>
+                        <small class="d-block mt-2">
+                            Tindakan ini hanya mengubah record pada tabel
+                            <code>Form Resume Rawat Inap di Database</code>.
+                            Data tanda tangan tidak terhapus dan isian form kembali
+                            seperti semula (Pertama kali tarik data resume).
+                        </small>
+                    </div>
+
+                    <label for="alasan_hapus_resume" class="form-label fw-semibold">
+                        Alasan Hapus <span class="text-danger">*</span>
+                    </label>
+                    <textarea id="alasan_hapus_resume" class="form-control"
+                        rows="3" maxlength="255"
+                        placeholder="Tuliskan alasan penghapusan resume..."></textarea>
+                    <small class="text-muted">Maksimal 255 karakter.</small>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">
+                        Batal
+                    </button>
+                    <button type="button" class="btn btn-danger" id="btn_konfirmasi_hapus_resume">
+                        <i class="ph-duotone ph-trash me-1"></i>
+                        Ya, Hapus Resume
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- MODAL BATAL FINAL --}}
+    <div class="modal fade" id="modal_batal_final_resume" tabindex="-1"
+        aria-labelledby="modal_batal_final_resume_label" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-warning" id="modal_batal_final_resume_label">
+                        <i class="ph-duotone ph-lock-open me-2"></i>Batal Final Resume
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="alert alert-warning">
+                        <strong>Konfirmasi pembatalan finalisasi.</strong>
+                        <p class="mb-0 mt-1">
+                            Resume akan dibuka kembali dan dapat diubah. Perubahan
+                            berikutnya dapat memengaruhi isi dokumen Resume Medis
+                            yang sebelumnya telah difinalisasi. Data Anda akan tercatat
+                            hanya di Database kami sebagai bukti digital.
+                        </p>
+                    </div>
+
+                    <label for="alasan_batal_final_resume" class="form-label fw-semibold">
+                        Alasan Batal Final <span class="text-danger">*</span>
+                    </label>
+                    <textarea id="alasan_batal_final_resume" class="form-control"
+                        rows="3" maxlength="255"
+                        placeholder="Tuliskan alasan pembatalan finalisasi..."></textarea>
+                    <small class="text-muted">Maksimal 255 karakter.</small>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">
+                        Batal
+                    </button>
+                    <button type="button" class="btn btn-warning" id="btn_konfirmasi_batal_final_resume">
+                        <i class="ph-duotone ph-lock-open me-1"></i>
+                        Ya, Batal Final
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 @once

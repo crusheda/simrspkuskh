@@ -584,6 +584,25 @@
         const $btnBatalFinal = $form.find('#btn_batal_final_resume');
         const $btnPrint = $form.find('#btn_preview_resume_ranap');
 
+        const $btnHapus = $form.find('#btn_hapus_resume');
+
+        const modalHapusElement = document.getElementById('modal_hapus_resume');
+        const modalBatalFinalElement = document.getElementById('modal_batal_final_resume');
+
+        const modalHapus = modalHapusElement
+            ? bootstrap.Modal.getOrCreateInstance(modalHapusElement)
+            : null;
+
+        const modalBatalFinal = modalBatalFinalElement
+            ? bootstrap.Modal.getOrCreateInstance(modalBatalFinalElement)
+            : null;
+
+        const $alasanHapus = $('#alasan_hapus_resume');
+        const $alasanBatalFinal = $('#alasan_batal_final_resume');
+
+        const $btnKonfirmasiHapus = $('#btn_konfirmasi_hapus_resume');
+        const $btnKonfirmasiBatalFinal = $('#btn_konfirmasi_batal_final_resume');
+
         // ======================================================
         // DATA EMR
         // ======================================================
@@ -1625,6 +1644,8 @@
         let isLoading = false;
         let isSaving = false;
         let isFinal = false;
+        let hasResume = false;
+        let isDeleted = false;
 
         let saveTimer = null;
 
@@ -1854,6 +1875,16 @@
             $btnBatalFinal.prop(
                 'disabled',
                 busy || isMutationBlocked
+            );
+
+            $btnHapus.toggleClass(
+                'd-none',
+                !hasResume || isDeleted
+            );
+
+            $btnHapus.prop(
+                'disabled',
+                busy || isMutationBlocked || isDeleted
             );
 
             $btnPrint.prop(
@@ -2094,6 +2125,9 @@
                 const ref = response.ref || {};
                 const meta = response.meta || {};
 
+                hasResume = Boolean(data.id);
+                isDeleted = false;
+
                 if (meta.kunjungan_poli) {
                     selectedKunjunganPoli = String(meta.kunjungan_poli);
                 }
@@ -2312,11 +2346,20 @@
                     dataType: 'json'
                 });
 
+                // =========================================
+                // UPDATE STATUS RESUME SETELAH BERHASIL SIMPAN
+                // =========================================
+                hasResume = true;
+                isDeleted = false;
+
                 isFinal = Number(
                     response.data?.status_final ?? (finalisasi ? 1 : 0)
                 ) === 1;
 
                 setFinalMeta(response.data || {});
+
+                // Perbarui visibilitas tombol
+                updateFormStatus();
 
                 if (finalisasi) {
 
@@ -2378,29 +2421,49 @@
         // ======================================================
         // BATAL FINAL
         // ======================================================
-
         async function batalFinal() {
+
+            const alasan = ($alasanBatalFinal.val() || '').trim();
+
+            if (!alasan) {
+                notify(
+                    'warning',
+                    'Alasan Wajib Diisi',
+                    'Silakan masukkan alasan Batal Final.'
+                );
+
+                $alasanBatalFinal.trigger('focus');
+                return;
+            }
+
+            if (alasan.length < 3) {
+                notify(
+                    'warning',
+                    'Alasan Tidak Valid',
+                    'Alasan Batal Final minimal 3 karakter.'
+                );
+
+                $alasanBatalFinal.trigger('focus');
+                return;
+            }
 
             if (isLoading || isSaving || !isFinal) {
                 return;
             }
 
-            const confirmed = await confirmAction(
-                'Batal Finalisasi?',
-                'Resume Medis akan dibuka kembali dan dapat diedit.',
-                'Ya, Batal Final'
-            );
-
-            if (!confirmed) return;
-
             isSaving = true;
             updateFormStatus();
+
+            $btnKonfirmasiBatalFinal.prop('disabled', true);
 
             try {
 
                 const response = await $.ajax({
                     url: `${baseUrl}/batal`,
                     type: 'POST',
+                    data: {
+                        alasan_batal_final: alasan
+                    },
                     headers: {
                         'X-CSRF-TOKEN': csrfToken
                     },
@@ -2414,13 +2477,14 @@
                     tgl_difinal: ''
                 };
 
+                modalBatalFinal.hide();
+
                 updateFormStatus();
 
                 notify(
                     'success',
                     'Berhasil',
-                    response.message ||
-                    'Finalisasi Resume Medis berhasil dibatalkan.'
+                    response.message || 'Finalisasi Resume Medis berhasil dibatalkan.'
                 );
 
             } catch (xhr) {
@@ -2440,6 +2504,114 @@
             } finally {
 
                 isSaving = false;
+                $btnKonfirmasiBatalFinal.prop('disabled', false);
+                updateFormStatus();
+            }
+        }
+
+        async function hapusResume() {
+
+            const alasan = ($alasanHapus.val() || '').trim();
+
+            if (!alasan) {
+                notify(
+                    'warning',
+                    'Alasan Wajib Diisi',
+                    'Silakan masukkan alasan penghapusan Resume Medis.'
+                );
+
+                $alasanHapus.trigger('focus');
+                return;
+            }
+
+            if (alasan.length < 3) {
+                notify(
+                    'warning',
+                    'Alasan Tidak Valid',
+                    'Alasan penghapusan minimal 3 karakter.'
+                );
+
+                $alasanHapus.trigger('focus');
+                return;
+            }
+
+            if (isLoading || isSaving || !hasResume || isDeleted) {
+                return;
+            }
+
+            clearTimeout(saveTimer);
+            saveTimer = null;
+
+            isSaving = true;
+            updateFormStatus();
+
+            $btnKonfirmasiHapus.prop('disabled', true);
+
+            try {
+
+                const response = await $.ajax({
+                    url: `${baseUrl}/hapus`,
+                    type: 'POST',
+                    data: {
+                        alasan_hapus: alasan
+                    },
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    dataType: 'json'
+                });
+
+                // =========================================
+                // RESET STATUS RESUME
+                // =========================================
+
+                hasResume = false;
+                isDeleted = true;
+                isFinal = false;
+
+                finalMeta = {
+                    oleh_nama: '',
+                    tgl_difinal: ''
+                };
+
+                forceSourceOld = false;
+
+                // Tutup modal penghapusan
+                modalHapus?.hide();
+
+                // =========================================
+                // MUAT ULANG DATA DEFAULT
+                // =========================================
+
+                await getData();
+
+                notify(
+                    'success',
+                    'Resume Berhasil Dihapus',
+                    response.message ||
+                        'Resume Medis berhasil dihapus. Data default berhasil dimuat kembali.'
+                );
+
+            } catch (xhr) {
+
+                notify(
+                    'error',
+                    'Gagal Menghapus',
+                    xhr.responseJSON?.message ||
+                        'Gagal menghapus Resume Medis.'
+                );
+
+                console.error(
+                    '[Resume Ranap] Error hapus resume:',
+                    xhr.responseText || xhr
+                );
+
+            } finally {
+
+                isSaving = false;
+
+                $btnKonfirmasiHapus.prop('disabled', false);
+
                 updateFormStatus();
             }
         }
@@ -2593,9 +2765,42 @@
         // ======================================================
         // BATAL FINAL
         // ======================================================
-
         $btnBatalFinal.on('click.resumeRanap', function () {
+            if (isLoading || isSaving || !isFinal || !modalBatalFinal) {
+                return;
+            }
+
             clearTimeout(saveTimer);
+            $alasanBatalFinal.val('');
+            modalBatalFinal.show();
+        });
+
+        // ======================================================
+        // HAPUS RESUME
+        // ======================================================
+
+        $btnHapus.on('click.resumeRanap', function () {
+
+            if (isLoading || isSaving || !hasResume || isDeleted) {
+                return;
+            }
+
+            clearTimeout(saveTimer);
+
+            $alasanHapus.val('');
+            modalHapus?.show();
+        });
+
+        $btnKonfirmasiHapus.on('click.resumeRanap', function () {
+            hapusResume();
+        });
+
+
+        // ======================================================
+        // KONFIRMASI BATAL FINAL
+        // ======================================================
+
+        $btnKonfirmasiBatalFinal.on('click.resumeRanap', function () {
             batalFinal();
         });
 
