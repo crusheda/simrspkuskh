@@ -4110,6 +4110,44 @@ class FinalisasiController extends Controller
             }
         }
 
+        /*
+        |--------------------------------------------------------------------------
+        | PENUNJANG LAIN
+        |--------------------------------------------------------------------------
+        */
+
+        $eeg = DB::table('medicalrecord.pemeriksaan_eeg')
+            ->where('KUNJUNGAN', $kunjungan)
+            ->first([
+                'HASIL',
+                'KESIMPULAN',
+            ]);
+
+        if ($eeg) {
+
+            if ($this->soapValue($eeg->HASIL)) {
+                $o[] = 'Penunjang - Hasil: ' .
+                    $this->soapValue($eeg->HASIL);
+            }
+
+            if ($this->soapValue($eeg->KESIMPULAN)) {
+                $o[] = 'Penunjang - Kesimpulan: ' .
+                    $this->soapValue($eeg->KESIMPULAN);
+            }
+        }
+
+        $penunjang = DB::table(
+            'medicalrecord.sirmed_pemeriksaan_penunjang_lain'
+        )
+            ->where('KUNJUNGAN', $kunjungan)
+            ->first([
+                'DESKRIPSI',
+            ]);
+
+        if ($penunjang && $this->soapValue($penunjang->DESKRIPSI)) {
+            $o[] = 'Penunjang Lain: ' .
+                $this->soapValue($penunjang->DESKRIPSI);
+        }
 
         /*
         |--------------------------------------------------------------------------
