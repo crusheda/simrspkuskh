@@ -1107,8 +1107,21 @@
                     // TANGGAL DAN JAM TETAP MENGGUNAKAN WAKTU KUNJUNGAN
                     // Tidak diubah.
                     // =====================================================
-                    $('#edit_cppt_tanggal').val(formatTanggalInputCPPT(tgl_masuk));
-                    $('#edit_cppt_jam').val(formatJamInputCPPT(tgl_masuk));
+                    // $('#edit_cppt_tanggal').val(formatTanggalInputCPPT(tgl_masuk));
+                    // $('#edit_cppt_jam').val(formatJamInputCPPT(tgl_masuk));
+                    // Mode COPY: gunakan tanggal dan jam saat ini
+                    const now = new Date();
+                    const tanggalSekarang = [
+                        now.getFullYear(),
+                        String(now.getMonth() + 1).padStart(2, '0'),
+                        String(now.getDate()).padStart(2, '0')
+                    ].join('-');
+                    const jamSekarang = [
+                        String(now.getHours()).padStart(2, '0'),
+                        String(now.getMinutes()).padStart(2, '0')
+                    ].join(':');
+                    $('#edit_cppt_tanggal').val(tanggalSekarang);
+                    $('#edit_cppt_jam').val(jamSekarang);
 
                     /*
                     |--------------------------------------------------------------------------
