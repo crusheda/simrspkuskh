@@ -30,9 +30,11 @@ class ResumeRajalController extends Controller
     {
         return DB::table('simrspku_klaim.tanda_tangan')
             ->where('kunjungan', $kunjungan)
-            ->where('signature_path', 'LIKE', 'signatures/ttd_%')
-            ->orWhere('signature_path', 'LIKE', 'signatures/pegawai/ttd_%')
             ->whereNull('deleted_at')
+            ->where(function ($query) {
+                $query->where('signature_path', 'LIKE', 'signatures/ttd_%')
+                    ->orWhere('signature_path', 'LIKE', 'signatures/pegawai/ttd_%');
+            })
             ->orderByDesc('id')
             ->first();
     }
@@ -165,6 +167,8 @@ class ResumeRajalController extends Controller
         // TTE dari tabel simrspku_klaim.tanda_tangan
         $signature = $this->signatureRecord($kunjungan);
 
+        // print_r($signature);
+        // die();
         $signatureUrl = $signature
             ? Storage::disk('public')->url($signature->signature_path)
             : null;
