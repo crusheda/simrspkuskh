@@ -3343,13 +3343,13 @@ class FinalisasiController extends Controller
         if ($eeg) {
 
             if ($this->soapValue($eeg->HASIL)) {
-                $o[] = 'Penunjang - Hasil: ' .
-                    $this->soapValue($eeg->HASIL);
+                $o[] = "\n" . 'Hasil pemeriksaan penunjang USG Obsgyn: ';
+                $o[] = $this->soapValue($eeg->HASIL) . "\n";
             }
 
             if ($this->soapValue($eeg->KESIMPULAN)) {
-                $o[] = 'Penunjang - Kesimpulan: ' .
-                    $this->soapValue($eeg->KESIMPULAN);
+                $o[] = 'Kesimpulan pemeriksaan penunjang USG Obsgyn: ';
+                $o[] = $this->soapValue($eeg->KESIMPULAN). "\n";
             }
         }
 
@@ -3362,8 +3362,8 @@ class FinalisasiController extends Controller
             ]);
 
         if ($penunjang && $this->soapValue($penunjang->DESKRIPSI)) {
-            $o[] = 'Penunjang Lain: ' .
-                $this->soapValue($penunjang->DESKRIPSI);
+            $o[] = 'Pemeriksaan Penunjang Lain: ';
+            $o[] = $this->soapValue($penunjang->DESKRIPSI);
         }
 
         /*
@@ -4126,13 +4126,13 @@ class FinalisasiController extends Controller
         if ($eeg) {
 
             if ($this->soapValue($eeg->HASIL)) {
-                $o[] = 'Penunjang - Hasil: ' .
-                    $this->soapValue($eeg->HASIL);
+                $o[] = "\n" . 'Hasil pemeriksaan penunjang USG Obsgyn: ';
+                $o[] = $this->soapValue($eeg->HASIL) . "\n";
             }
 
             if ($this->soapValue($eeg->KESIMPULAN)) {
-                $o[] = 'Penunjang - Kesimpulan: ' .
-                    $this->soapValue($eeg->KESIMPULAN);
+                $o[] = 'Kesimpulan pemeriksaan penunjang USG Obsgyn: ';
+                $o[] = $this->soapValue($eeg->KESIMPULAN). "\n";
             }
         }
 
@@ -4145,8 +4145,8 @@ class FinalisasiController extends Controller
             ]);
 
         if ($penunjang && $this->soapValue($penunjang->DESKRIPSI)) {
-            $o[] = 'Penunjang Lain: ' .
-                $this->soapValue($penunjang->DESKRIPSI);
+            $o[] = 'Pemeriksaan Penunjang Lain: ';
+            $o[] = $this->soapValue($penunjang->DESKRIPSI);
         }
 
         /*
