@@ -454,7 +454,7 @@ class PrintPreviewController extends Controller
                         $templateProcessor,
                         $key,
                         Storage::disk('public')->path($path),
-                        100
+                        120
                     );
                 } else {
                     // Kosongkan placeholder gambar jika tanda tangan belum tersedia.
