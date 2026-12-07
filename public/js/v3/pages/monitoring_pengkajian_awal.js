@@ -100,67 +100,39 @@
 
         if (!modalElement || !iframe) return;
 
-        if (modalElement.dataset.initialized === '1') return;
-
+        // Pastikan Bootstrap tersedia
         if (typeof bootstrap === 'undefined' || !bootstrap.Modal) {
             console.error('Bootstrap Modal belum tersedia.');
             return;
         }
+
+        // Inisialisasi hanya satu kali untuk elemen modal ini
+        if (modalElement.dataset.initialized === '1') return;
 
         modalElement.dataset.initialized = '1';
 
         const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
 
         function showPdfLoading() {
-            if (loading) {
-                loading.classList.remove('d-none');
-            }
+            loading?.classList.remove('d-none');
         }
 
         function hidePdfLoading() {
-            if (loading) {
-                loading.classList.add('d-none');
-            }
+            loading?.classList.add('d-none');
         }
 
-        // PDF selesai dimuat ke iframe
+        // Event PDF selesai dimuat
         iframe.addEventListener('load', function () {
-            if (iframe.src !== 'about:blank') {
+            if (iframe.src && !iframe.src.endsWith('about:blank')) {
                 hidePdfLoading();
             }
         });
 
-        // Klik tombol Preview PDF
-        document.addEventListener('click', function (event) {
-            const button = event.target.closest(
-                `${SELECTOR} .js-preview-pengkajian-pdf`
-            );
-
-            if (!button) return;
-
-            const url = button.dataset.url;
-
-            if (!url) return;
-
-            // Tampilkan loading sebelum memuat PDF
-            showPdfLoading();
-
-            if (patientInfo) {
-                patientInfo.textContent = button.dataset.pasien || '';
-            }
-
-            if (openNewTab) {
-                openNewTab.href = url;
-            }
-
-            // Tampilkan modal terlebih dahulu
-            modal.show();
-
-            // Muat PDF
-            iframe.src = url;
+        // Simpan handler pada elemen modal agar tidak terduplikasi
+        modalElement.addEventListener('show.bs.modal', function () {
+            modalElement.dataset.opening = '1';
         });
 
-        // Bersihkan ketika modal ditutup
         modalElement.addEventListener('hidden.bs.modal', function () {
             iframe.src = 'about:blank';
 
@@ -173,6 +145,61 @@
             if (openNewTab) {
                 openNewTab.removeAttribute('href');
             }
+
+            modalElement.dataset.opening = '0';
+        });
+    }
+
+    // Event click global cukup dipasang satu kali
+    function initPdfPreviewHandler() {
+        if (document.documentElement.dataset.pdfPreviewHandler === '1') {
+            return;
+        }
+
+        document.documentElement.dataset.pdfPreviewHandler = '1';
+
+        document.addEventListener('click', function (event) {
+            const button = event.target.closest(
+                '.pengkajian-monitoring-page .js-preview-pengkajian-pdf'
+            );
+
+            if (!button) return;
+
+            const modalElement = document.getElementById(
+                'modalPreviewPengkajianPdf'
+            );
+
+            const iframe = document.getElementById('pdfPreviewFrame');
+            const loading = document.getElementById('pdfPreviewLoading');
+            const patientInfo = document.getElementById('pdfPreviewPatient');
+            const openNewTab = document.getElementById('pdfPreviewOpenNewTab');
+
+            if (!modalElement || !iframe) return;
+
+            // Cegah pemanggilan ketika modal sedang terbuka
+            if (modalElement.classList.contains('show')) return;
+
+            const url = button.dataset.url;
+
+            if (!url) return;
+
+            const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+
+            loading?.classList.remove('d-none');
+
+            if (patientInfo) {
+                patientInfo.textContent = button.dataset.pasien || '';
+            }
+
+            if (openNewTab) {
+                openNewTab.href = url;
+            }
+
+            // Tampilkan modal satu kali
+            modal.show();
+
+            // Muat PDF
+            iframe.src = url;
         });
     }
 
@@ -184,6 +211,7 @@
     function init() {
         initOpenEmr();
         initPdfPreview();
+        initPdfPreviewHandler();
     }
 
     document.addEventListener('DOMContentLoaded', init);
