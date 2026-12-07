@@ -77,21 +77,32 @@
         @endcan
     </nav>
 
-    @canany(['log_berkas'])
+    @canany(['monitoring_berkas_klaim','monitoring_pengkajian_awal'])
     <div class="nav-caption mt-4">MONITORING</div>
     @endcanany
 
-    @canany(['log_berkas'])
+    @canany(['monitoring_berkas_klaim','monitoring_pengkajian_awal'])
     <nav class="app-nav">
-        @can('log_berkas')
+        @can('monitoring_berkas_klaim')
         <a
-            href="{{ route('v3.log.berkas.klaim') }}"
+            href="{{ route('v3.monitoring.berkasklaim') }}"
             wire:navigate
             wire:current="active"
             class="app-nav-link"
         >
             <i class="bi bi-archive"></i>
             <span>Berkas Klaim</span>
+        </a>
+        @endcan
+        @can('monitoring_pengkajian_awal')
+        <a
+            href="{{ route('v3.monitoring.pengkajianawal') }}"
+            wire:navigate
+            wire:current="active"
+            class="app-nav-link"
+        >
+            <i class="bi bi-card-checklist"></i>
+            <span>Pengkajian Awal</span>
         </a>
         @endcan
     </nav>

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Log;
+namespace App\Livewire\Monitoring;
 
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -67,7 +67,7 @@ class BerkasKlaim extends Component
     public function mount(): void
     {
         abort_unless(
-            Auth::check() && Auth::user()->can('log_berkas'),
+            Auth::check() && Auth::user()->can('monitoring_berkas_klaim'),
             403,
             'Anda tidak memiliki izin untuk melihat halaman ini.'
         );
@@ -475,7 +475,7 @@ class BerkasKlaim extends Component
      */
     public function render()
     {
-        return view('pages.v3.log.berkasklaim.index', [
+        return view('pages.v3.monitoring.berkasklaim.index', [
             'files' => $this->files,
         ])->layout('layouts.v3.app');
     }

@@ -98,5 +98,38 @@
     {{-- JavaScript tambahan halaman detail --}}
     @stack('scripts')
 
+    <script>
+    (function () {
+        'use strict';
+
+        function applyEmrWindowTitle() {
+            // Hanya berlaku untuk halaman detail EMR
+            if (!window.location.pathname.startsWith('/v3/emr/')) {
+                return;
+            }
+
+            const params = new URLSearchParams(
+                window.location.hash.substring(1)
+            );
+
+            const title = params.get('title');
+
+            if (title) {
+                document.title = title;
+            }
+        }
+
+        // Terapkan title saat script dijalankan
+        applyEmrWindowTitle();
+
+        // Terapkan kembali setelah seluruh halaman selesai dimuat
+        window.addEventListener('DOMContentLoaded', applyEmrWindowTitle);
+
+        // Jika hash berubah
+        window.addEventListener('hashchange', applyEmrWindowTitle);
+
+    })();
+    </script>
+    
 </body>
 </html>

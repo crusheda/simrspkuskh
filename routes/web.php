@@ -21,6 +21,7 @@ use App\Http\Controllers\Display\AntrianPoliController;
 use App\Http\Controllers\Display\AntrianAdmisiController;
 use App\Http\Controllers\EMR\EMRController;
 use App\Http\Controllers\EMR\IGD\ModulMatrixController;
+use App\Http\Controllers\EMR\Form\PrintPreviewController;
 use App\Http\Controllers\Monitoring\MonitoringController;
 use App\Http\Controllers\Klaim\Smart\SmartKlaimController;
 use App\Http\Controllers\Klaim\Smart\SmartClaimMetadataController;
@@ -41,7 +42,8 @@ use App\Livewire\Setting\Permissions as SettingPermissions;
 use App\Livewire\Display\AntrianPoli;
 use App\Livewire\Display\Bed;
 use App\Livewire\Display\Rating;
-use App\Livewire\Log\BerkasKlaim;
+use App\Livewire\Monitoring\BerkasKlaim;
+use App\Livewire\Monitoring\PengkajianAwal;
 use App\Livewire\Dashboard;
 use App\Livewire\Monitoring;
 use App\Livewire\EMR;
@@ -72,7 +74,10 @@ Route::middleware(['auth'])
         Route::get('/display/antrian/poli', AntrianPoli::class)->name('v3.display.antrian.poli');
         Route::get('/display/bed', Bed::class)->name('v3.display.bed');
         Route::get('/display/rating', Rating::class)->name('v3.display.rating');
-        Route::get('/log/berkas/klaim', BerkasKlaim::class)->name('v3.log.berkas.klaim');
+
+        Route::get('/monitoring/berkas-klaim', BerkasKlaim::class)->name('v3.monitoring.berkasklaim');
+        Route::get('/monitoring/pengkajian-awal',PengkajianAwal::class)->name('v3.monitoring.pengkajianawal');
+        Route::get('/monitoring/pengkajian-awal/{kunjungan}/print',[PrintPreviewController::class, 'printPreview'])->name('v3.monitoring.pengkajianawal.print');
 
         Route::get('/profil', Profil::class)->name('v3.profil');
         Route::get('/capaian', Capaian::class)->name('v3.capaian');
