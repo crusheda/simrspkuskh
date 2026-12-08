@@ -16,7 +16,8 @@ class CropExistingEmployeeSignatures extends Command
      * php artisan signature:crop-existing --apply
      */
     protected $signature = 'signature:crop-existing
-                            {--apply : Terapkan crop dan simpan perubahan}';
+                        {periode? : Periode data dengan format MMYYYY, contoh 112026}
+                        {--apply : Terapkan crop dan simpan perubahan}';
 
     protected $description = 'Crop PNG tanda tangan pegawai dan pasien yang sudah tersimpan';
 
@@ -25,6 +26,37 @@ class CropExistingEmployeeSignatures extends Command
         if (!extension_loaded('gd')) {
             $this->error('Ekstensi PHP GD belum tersedia.');
             return self::FAILURE;
+        }
+
+        $periode = $this->argument('periode');
+
+        $startDate = null;
+        $endDate = null;
+
+        if ($periode !== null) {
+            if (!preg_match('/^(0[1-9]|1[0-2])\d{4}$/', $periode)) {
+                $this->error('Format periode tidak valid. Gunakan MMYYYY, contoh 112026.');
+                return self::FAILURE;
+            }
+
+            $month = (int) substr($periode, 0, 2);
+            $year = (int) substr($periode, 2, 4);
+
+            $startDate = sprintf('%04d-%02d-01 00:00:00', $year, $month);
+
+            $endDate = date(
+                'Y-m-d H:i:s',
+                strtotime($startDate . ' +1 month')
+            );
+
+            $this->info(
+                'Filter periode: '
+                . date('d-m-Y', strtotime($startDate))
+                . ' sampai '
+                . date('d-m-Y', strtotime($endDate . ' -1 second'))
+            );
+        } else {
+            $this->info('Filter periode: SEMUA DATA');
         }
 
         $apply = $this->option('apply');
@@ -53,11 +85,17 @@ class CropExistingEmployeeSignatures extends Command
             $this->info("Memproses: {$label} ({$table})");
             $this->line(str_repeat('-', 70));
 
-            DB::table($table)
+            $query = DB::table($table)
                 ->whereNull('deleted_at')
                 ->whereNotNull('signature_path')
-                ->where('signature_path', '<>', '')
-                ->orderBy('id')
+                ->where('signature_path', '<>', '');
+
+            if ($startDate !== null && $endDate !== null) {
+                $query->where('created_at', '>=', $startDate)
+                    ->where('created_at', '<', $endDate);
+            }
+
+            $query->orderBy('id')
                 ->chunkById(100, function ($rows) use (
                     $disk,
                     $apply,
