@@ -8,23 +8,17 @@ use Illuminate\Support\Facades\Storage;
 
 class CropExistingEmployeeSignatures extends Command
 {
-    // Untuk Memeriksa File
-    // php artisan signature:crop-existing
-
-    // Eksekusi Crop dan Simpan Perubahan
-    // php artisan signature:crop-existing --apply
-
-    // Hasilnya:
-    // - PNG lama akan ditimpa dengan PNG yang sudah di-crop.
-    // - Nama file dan signature_path tetap sama.
-    // - Database tidak perlu diubah.
-    // - File asli dicadangkan di folder storage/app/public/signatures/pegawai/backup-crop/.
-    // - TTE yang sudah ada tetap bisa digunakan tanpa pengguna melakukan tanda tangan ulang.
-
+    /**
+     * Simulasi:
+     * php artisan signature:crop-existing
+     *
+     * Eksekusi:
+     * php artisan signature:crop-existing --apply
+     */
     protected $signature = 'signature:crop-existing
                             {--apply : Terapkan crop dan simpan perubahan}';
 
-    protected $description = 'Crop PNG tanda tangan pegawai yang sudah tersimpan';
+    protected $description = 'Crop PNG tanda tangan pegawai dan pasien yang sudah tersimpan';
 
     public function handle(): int
     {
@@ -42,98 +36,158 @@ class CropExistingEmployeeSignatures extends Command
 
         $disk = Storage::disk('public');
 
-        $processed = 0;
-        $cropped = 0;
-        $skipped = 0;
-        $failed = 0;
+        $tables = [
+            'simrspku_klaim.tanda_tangan_pegawai' => 'Tanda Tangan Pegawai',
+            'simrspku_klaim.tanda_tangan' => 'Tanda Tangan Pasien',
+        ];
 
-        DB::table('simrspku_klaim.tanda_tangan_pegawai')
-            ->whereNull('deleted_at')
-            ->whereNotNull('signature_path')
-            ->where('signature_path', '<>', '')
-            ->orderBy('id')
-            ->chunkById(100, function ($rows) use (
-                $disk,
-                $apply,
-                &$processed,
-                &$cropped,
-                &$skipped,
-                &$failed
-            ) {
-                foreach ($rows as $row) {
-                    $processed++;
+        $total = [
+            'processed' => 0,
+            'cropped' => 0,
+            'skipped' => 0,
+            'failed' => 0,
+        ];
 
-                    $path = $row->signature_path;
+        foreach ($tables as $table => $label) {
+            $this->newLine();
+            $this->info("Memproses: {$label} ({$table})");
+            $this->line(str_repeat('-', 70));
 
-                    try {
-                        if (!$disk->exists($path)) {
-                            $this->warn("File tidak ditemukan: {$path}");
-                            $skipped++;
-                            continue;
+            DB::table($table)
+                ->whereNull('deleted_at')
+                ->whereNotNull('signature_path')
+                ->where('signature_path', '<>', '')
+                ->orderBy('id')
+                ->chunkById(100, function ($rows) use (
+                    $disk,
+                    $apply,
+                    $table,
+                    $label,
+                    &$total
+                ) {
+                    foreach ($rows as $row) {
+                        $total['processed']++;
+
+                        $path = trim($row->signature_path);
+
+                        try {
+                            if (!$disk->exists($path)) {
+                                $this->warn(
+                                    "[TIDAK DITEMUKAN] [{$label}] {$path}"
+                                );
+
+                                $total['skipped']++;
+                                continue;
+                            }
+
+                            $original = $disk->get($path);
+
+                            $result = $this->cropPng($original);
+
+                            if ($result === null) {
+                                $this->warn(
+                                    "[PNG TIDAK VALID] [{$label}] {$path}"
+                                );
+
+                                $total['failed']++;
+                                continue;
+                            }
+
+                            // Tidak ada perubahan ukuran / area crop.
+                            if ($result === $original) {
+                                $total['skipped']++;
+                                continue;
+                            }
+
+                            if (!$apply) {
+                                $this->info(
+                                    "[SIMULASI] [{$label}] {$path}"
+                                );
+
+                                $total['cropped']++;
+                                continue;
+                            }
+
+                            /*
+                             * Backup berdasarkan tabel dan ID.
+                             * Mencegah bentrok apabila ID sama
+                             * pada kedua tabel.
+                             */
+                            $tableName = str_contains($table, '.')
+                                ? substr($table, strrpos($table, '.') + 1)
+                                : $table;
+
+                            $backupPath = 'signatures/pegawai/backup-crop/'
+                                . $tableName . '/'
+                                . $row->id . '_'
+                                . basename($path);
+
+                            // Backup file asli sebelum ditimpa.
+                            if (!$disk->exists($backupPath)) {
+                                $backupSaved = $disk->copy(
+                                    $path,
+                                    $backupPath
+                                );
+
+                                if (!$backupSaved) {
+                                    throw new \RuntimeException(
+                                        "Gagal membuat backup: {$backupPath}"
+                                    );
+                                }
+                            }
+
+                            // Simpan hasil crop ke file asli.
+                            $saved = $disk->put($path, $result);
+
+                            if (!$saved) {
+                                throw new \RuntimeException(
+                                    "Gagal menyimpan hasil crop: {$path}"
+                                );
+                            }
+
+                            $this->info(
+                                "[BERHASIL] [{$label}] {$path}"
+                            );
+
+                            $total['cropped']++;
+
+                        } catch (\Throwable $e) {
+                            $this->error(
+                                "[GAGAL] [{$label}] {$path}: "
+                                . $e->getMessage()
+                            );
+
+                            $total['failed']++;
                         }
-
-                        $original = $disk->get($path);
-                        $result = $this->cropPng($original);
-
-                        if ($result === null) {
-                            $this->warn("Gagal membaca PNG: {$path}");
-                            $failed++;
-                            continue;
-                        }
-
-                        // Hanya proses file yang benar-benar berubah setelah crop.
-                        if ($result === $original) {
-                            $skipped++;
-                            continue;
-                        }
-
-                        $cropped++;
-
-                        if (!$apply) {
-                            $this->info("[SIMULASI] Perlu crop: {$path}");
-                            continue;
-                        }
-
-                        // Backup file asli sebelum ditimpa.
-                        $backupPath = 'signatures/pegawai/backup-crop/'
-                            . $row->id . '_'
-                            . basename($path);
-
-                        if (!$disk->exists($backupPath)) {
-                            $disk->copy($path, $backupPath);
-                        }
-
-                        // Simpan hanya file yang perlu crop.
-                        $disk->put($path, $result);
-
-                        $this->info("[BERHASIL] {$path}");
-
-                    } catch (\Throwable $e) {
-                        $this->error("Gagal {$path}: " . $e->getMessage());
-                        $failed++;
                     }
-
-                }
-            }, 'id');
+                }, 'id');
+        }
 
         $this->newLine();
-        $this->info('=== HASIL PROSES ===');
+        $this->info('========== HASIL PROSES ==========');
+
         $this->table(
             ['Keterangan', 'Jumlah'],
             [
-                ['Total diperiksa', $processed],
-                ['Berhasil / perlu crop', $cropped],
-                ['Dilewati', $skipped],
-                ['Gagal', $failed],
+                ['Total diperiksa', $total['processed']],
+                ['Berhasil / perlu crop', $total['cropped']],
+                ['Dilewati', $total['skipped']],
+                ['Gagal', $total['failed']],
             ]
         );
 
-        return $failed > 0 ? self::FAILURE : self::SUCCESS;
+        return $total['failed'] > 0
+            ? self::FAILURE
+            : self::SUCCESS;
     }
 
     /**
      * Crop ruang transparan di sekitar tanda tangan.
-     * Mengembalikan null jika file bukan PNG valid.
+     *
+     * Mengembalikan:
+     * - String PNG hasil crop jika berhasil.
+     * - Data asli jika tidak perlu crop.
+     * - Null jika PNG tidak valid atau proses gagal.
      */
     private function cropPng(string $data): ?string
     {
@@ -143,7 +197,7 @@ class CropExistingEmployeeSignatures extends Command
             return null;
         }
 
-        // Pastikan format truecolor agar pembacaan alpha konsisten.
+        // Pastikan truecolor agar pembacaan alpha konsisten.
         if (!imageistruecolor($image)) {
             imagepalettetotruecolor($image);
         }
@@ -215,10 +269,16 @@ class CropExistingEmployeeSignatures extends Command
         imagesavealpha($cropped, true);
 
         ob_start();
-        imagepng($cropped, null, 6);
+
+        $pngSaved = imagepng($cropped, null, 6);
+
         $result = ob_get_clean();
 
         imagedestroy($cropped);
+
+        if (!$pngSaved || !is_string($result) || $result === '') {
+            return null;
+        }
 
         $this->line(sprintf(
             'Ukuran asli: %dx%d | Area tanda tangan: (%d,%d)-(%d,%d) | Ukuran crop: %dx%d',
@@ -232,8 +292,6 @@ class CropExistingEmployeeSignatures extends Command
             $cropHeight
         ));
 
-        return is_string($result) && $result !== ''
-            ? $result
-            : null;
+        return $result;
     }
 }
