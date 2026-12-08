@@ -1,0 +1,294 @@
+/* =========================================================
+   MONITORING RESUME RAWAT INAP
+   SIRMED V3
+========================================================= */
+
+.resume-ranap-monitoring-page {
+    --resume-primary: var(--bs-primary);
+    --resume-border: var(--bs-border-color);
+    --resume-surface: var(--bs-body-bg);
+    --resume-muted: var(--bs-secondary-color);
+
+    font-family: 'Poppins', sans-serif;
+}
+
+/* =========================================================
+   CARD
+========================================================= */
+
+.resume-monitoring-card {
+    border: 1px solid var(--resume-border);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .025);
+    overflow: hidden;
+}
+
+.resume-monitoring-card .card-header,
+.resume-monitoring-card .card-footer {
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border-color: var(--resume-border);
+    padding: 16px 18px;
+}
+
+.resume-monitoring-card .card-body {
+    padding: 18px;
+}
+
+/* =========================================================
+   SUMMARY STAT
+========================================================= */
+
+.resume-stat {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    height: 100%;
+    min-height: 96px;
+    padding: 16px;
+    border: 1px solid var(--resume-border);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    transition:
+        transform .2s ease,
+        box-shadow .2s ease,
+        border-color .2s ease;
+}
+
+.resume-stat:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 20px rgba(0, 0, 0, .06);
+}
+
+.resume-stat-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 19px;
+}
+
+.resume-stat-icon.primary {
+    color: var(--bs-primary);
+    background: var(--bs-primary-bg-subtle);
+}
+
+.resume-stat-icon.success {
+    color: var(--bs-success);
+    background: var(--bs-success-bg-subtle);
+}
+
+.resume-stat-icon.info {
+    color: var(--bs-info);
+    background: var(--bs-info-bg-subtle);
+}
+
+.resume-stat-icon.warning {
+    color: var(--bs-warning-text-emphasis);
+    background: var(--bs-warning-bg-subtle);
+}
+
+.resume-stat-icon.danger {
+    color: var(--bs-danger);
+    background: var(--bs-danger-bg-subtle);
+}
+
+.resume-stat-icon.secondary {
+    color: var(--bs-secondary);
+    background: var(--bs-secondary-bg-subtle);
+}
+
+.resume-stat-label {
+    color: var(--resume-muted);
+    font-size: 11px;
+    font-weight: 500;
+    margin-bottom: 4px;
+}
+
+.resume-stat-value {
+    font-size: 23px;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -.5px;
+    color: var(--bs-emphasis-color);
+    font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================
+   TABLE
+========================================================= */
+
+.resume-monitoring-table {
+    font-size: 12px;
+    color: var(--bs-body-color);
+}
+
+.resume-monitoring-table thead th {
+    padding: 13px 12px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .45px;
+    white-space: nowrap;
+    color: var(--resume-muted);
+    background: var(--bs-tertiary-bg);
+    border-bottom: 1px solid var(--resume-border);
+}
+
+.resume-monitoring-table tbody td {
+    padding: 14px 12px;
+    border-color: var(--resume-border);
+    vertical-align: middle;
+}
+
+.resume-monitoring-table tbody tr {
+    transition: background .15s ease;
+}
+
+.resume-monitoring-table tbody tr:hover {
+    background: var(--bs-tertiary-bg);
+}
+
+.resume-monitoring-table .badge {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .2px;
+    padding: 6px 9px;
+}
+
+.resume-diagnosis {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+
+/* =========================================================
+   BUTTON
+========================================================= */
+
+.resume-ranap-monitoring-page .btn {
+    border-radius: 8px;
+}
+
+.resume-ranap-monitoring-page .btn-sm {
+    min-height: 31px;
+}
+
+.resume-ranap-monitoring-page .input-group-text {
+    background: var(--bs-tertiary-bg);
+    border-color: var(--resume-border);
+}
+
+/* =========================================================
+   PDF LOADING
+========================================================= */
+
+.resume-pdf-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    background: var(--bs-body-bg);
+    transition: opacity .2s ease;
+}
+
+.resume-pdf-loading.d-none {
+    display: none !important;
+}
+
+.resume-pdf-loading .spinner-border {
+    width: 2.5rem;
+    height: 2.5rem;
+}
+
+/* =========================================================
+   PAGE LOADING
+========================================================= */
+
+.resume-monitoring-loading {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, .28);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+}
+
+.resume-monitoring-loading > div {
+    min-width: 230px;
+    padding: 25px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 14px;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    box-shadow: 0 12px 35px rgba(0, 0, 0, .12);
+}
+
+.resume-monitoring-loading .spinner-border {
+    width: 2rem;
+    height: 2rem;
+    color: var(--bs-primary);
+}
+
+.resume-monitoring-loading small {
+    display: block;
+    margin-top: 5px;
+    color: var(--bs-secondary-color);
+}
+
+/* =========================================================
+   PAGINATION
+========================================================= */
+
+.resume-monitoring-card .pagination {
+    margin-bottom: 0;
+}
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+
+@media (max-width: 767.98px) {
+
+    .resume-stat {
+        min-height: 82px;
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .resume-stat-icon {
+        flex-basis: 38px;
+        width: 38px;
+        height: 38px;
+        font-size: 16px;
+    }
+
+    .resume-stat-value {
+        font-size: 19px;
+    }
+
+    .resume-stat-label {
+        font-size: 10px;
+    }
+
+    .resume-monitoring-card .card-body {
+        padding: 13px;
+    }
+
+    .resume-monitoring-table tbody td {
+        padding: 11px 10px;
+    }
+}

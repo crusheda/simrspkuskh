@@ -511,7 +511,7 @@
                 <div class="modal-header">
                     <div class="log-berkas-modal-title">
                         <div class="log-berkas-modal-icon">
-                            <i class="ti ti-file-type-pdf"></i>
+                            <i class="bi bi-filetype-pdf"></i>
                         </div>
 
                         <div>

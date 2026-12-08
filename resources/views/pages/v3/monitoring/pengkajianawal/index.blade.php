@@ -186,8 +186,7 @@
 
             <div class="d-flex align-items-center gap-2">
                 <label class="small text-muted">Tampilkan</label>
-                <select class="form-select form-select-sm monitoring-perpage"
-                        wire:model.live="perPage">
+                <select class="form-select form-select-sm monitoring-perpage" wire:model.live="perPage" style="width:70px">
                     <option value="15">15</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
@@ -345,7 +344,7 @@
     </div>
 
     {{-- MODAL PREVIEW PDF --}}
-    <div class="modal fade" id="modalPreviewPengkajianPdf" tabindex="-1" aria-labelledby="modalPreviewPengkajianPdfLabel" aria-hidden="true">
+    <div class="modal fade" id="modalPreviewPengkajianPdf" wire:ignore tabindex="-1" aria-labelledby="modalPreviewPengkajianPdfLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" style="max-width: 90vw; height: 90vh;">
             <div class="modal-content h-100">
 
@@ -403,10 +402,12 @@
 
 </div>
 
-@push('styles')
-    <link rel="stylesheet" href="{{ asset('css/v3/pages/monitoring_pengkajian_awal.css') }}">
-@endpush
+@once
+    @push('styles')
+        <link rel="stylesheet" href="{{ asset('css/v3/pages/monitoring_pengkajian_awal.css') }}">
+    @endpush
 
-@push('scripts')
-    <script src="{{ asset('js/v3/pages/monitoring_pengkajian_awal.js') }}" defer></script>
-@endpush
+    @push('scripts')
+        <script src="{{ asset('js/v3/pages/monitoring_pengkajian_awal.js') }}" defer></script>
+    @endpush
+@endonce

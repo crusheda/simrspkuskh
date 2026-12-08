@@ -4,217 +4,219 @@
 
     const SELECTOR = '.pengkajian-monitoring-page';
 
+    // Cegah seluruh event handler terpasang berulang
+    if (window.PengkajianMonitoringEventsInitialized) {
+        return;
+    }
+
+    window.PengkajianMonitoringEventsInitialized = true;
+
     /**
      * =========================================================
      * OPEN EMR WINDOWED
      * =========================================================
      */
-    function initOpenEmr() {
-        if (document.documentElement.dataset.emrMonitoringHandler === '1') {
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest(
+            `${SELECTOR} .js-open-emr-pengkajian`
+        );
+
+        if (!button) return;
+
+        event.preventDefault();
+
+        const kunjungan = button.dataset.kunjungan;
+
+        if (!kunjungan) {
+            alert('Nomor kunjungan tidak ditemukan.');
             return;
         }
 
-        document.documentElement.dataset.emrMonitoringHandler = '1';
+        const title = [
+            button.dataset.norm || '',
+            button.dataset.namapasien || '',
+            button.dataset.masuk || '',
+            button.dataset.namaruangan || '',
+            button.dataset.namadpjp || ''
+        ].filter(Boolean).join(' - ');
 
-        document.addEventListener('click', function (event) {
-            const button = event.target.closest(
-                `${SELECTOR} .js-open-emr-pengkajian`
-            );
+        const url =
+            `/v3/emr/${encodeURIComponent(kunjungan)}` +
+            `?workspace=1#title=${encodeURIComponent(title)}`;
 
-            if (!button) return;
+        const width = Math.min(1600, screen.availWidth);
+        const height = Math.min(950, screen.availHeight);
 
-            const kunjungan = button.dataset.kunjungan;
+        const left = Math.max(0, (screen.availWidth - width) / 2);
+        const top = Math.max(0, (screen.availHeight - height) / 2);
 
-            if (!kunjungan) {
-                alert('Nomor kunjungan tidak ditemukan.');
-                return;
-            }
+        const features = [
+            `width=${width}`,
+            `height=${height}`,
+            `left=${left}`,
+            `top=${top}`,
+            'resizable=yes',
+            'scrollbars=yes',
+            'toolbar=no',
+            'menubar=no',
+            'location=yes',
+            'status=yes'
+        ].join(',');
 
-            const norm = button.dataset.norm || '';
-            const namaPasien = button.dataset.namapasien || '';
-            const masuk = button.dataset.masuk || '';
-            const namaRuangan = button.dataset.namaruangan || '';
-            const namaDpjp = button.dataset.namadpjp || '';
+        const popup = window.open(
+            url,
+            `EMR_${kunjungan}`,
+            features
+        );
 
-            // Susunan title tab EMR
-            const title = [
-                norm,
-                namaPasien,
-                masuk,
-                namaRuangan,
-                namaDpjp
-            ].filter(Boolean).join(' - ');
+        if (!popup) {
+            alert('Popup diblokir browser. Izinkan popup untuk situs ini.');
+            return;
+        }
 
-            const url =
-                `/v3/emr/${encodeURIComponent(kunjungan)}` +
-                `?workspace=1#title=${encodeURIComponent(title)}`;
-
-            const width = Math.min(1600, screen.availWidth);
-            const height = Math.min(950, screen.availHeight);
-
-            const left = Math.max(0, (screen.availWidth - width) / 2);
-            const top = Math.max(0, (screen.availHeight - height) / 2);
-
-            const features = [
-                `width=${width}`,
-                `height=${height}`,
-                `left=${left}`,
-                `top=${top}`,
-                'resizable=yes',
-                'scrollbars=yes',
-                'toolbar=no',
-                'menubar=no',
-                'location=yes',
-                'status=yes'
-            ].join(',');
-
-            const popup = window.open(
-                url,
-                `EMR_${kunjungan}`,
-                features
-            );
-
-            if (!popup) {
-                alert('Popup diblokir browser. Izinkan popup untuk situs ini.');
-                return;
-            }
-
-            popup.focus();
-        });
-    }
+        popup.focus();
+    });
 
     /**
      * =========================================================
-     * PDF PREVIEW MODAL
+     * PDF PREVIEW
+     * EVENT DELEGATION
      * =========================================================
      */
-    function initPdfPreview() {
-        const modalElement = document.getElementById(
-            'modalPreviewPengkajianPdf'
+
+    // Klik tombol preview PDF
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest(
+            `${SELECTOR} .js-preview-pengkajian-pdf`
         );
 
-        const iframe = document.getElementById('pdfPreviewFrame');
-        const loading = document.getElementById('pdfPreviewLoading');
-        const patientInfo = document.getElementById('pdfPreviewPatient');
-        const openNewTab = document.getElementById('pdfPreviewOpenNewTab');
+        if (!button) return;
 
-        if (!modalElement || !iframe) return;
+        event.preventDefault();
 
-        // Pastikan Bootstrap tersedia
+        const url = button.dataset.url;
+
+        if (!url) {
+            console.error('URL PDF tidak ditemukan.');
+            return;
+        }
+
         if (typeof bootstrap === 'undefined' || !bootstrap.Modal) {
             console.error('Bootstrap Modal belum tersedia.');
             return;
         }
 
-        // Inisialisasi hanya satu kali untuk elemen modal ini
-        if (modalElement.dataset.initialized === '1') return;
+        // Ambil elemen modal yang sedang aktif di DOM
+        const modalElement = document.getElementById(
+            'modalPreviewPengkajianPdf'
+        );
 
-        modalElement.dataset.initialized = '1';
-
-        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
-
-        function showPdfLoading() {
-            loading?.classList.remove('d-none');
-        }
-
-        function hidePdfLoading() {
-            loading?.classList.add('d-none');
-        }
-
-        // Event PDF selesai dimuat
-        iframe.addEventListener('load', function () {
-            if (iframe.src && !iframe.src.endsWith('about:blank')) {
-                hidePdfLoading();
-            }
-        });
-
-        // Simpan handler pada elemen modal agar tidak terduplikasi
-        modalElement.addEventListener('show.bs.modal', function () {
-            modalElement.dataset.opening = '1';
-        });
-
-        modalElement.addEventListener('hidden.bs.modal', function () {
-            iframe.src = 'about:blank';
-
-            showPdfLoading();
-
-            if (patientInfo) {
-                patientInfo.textContent = '';
-            }
-
-            if (openNewTab) {
-                openNewTab.removeAttribute('href');
-            }
-
-            modalElement.dataset.opening = '0';
-        });
-    }
-
-    // Event click global cukup dipasang satu kali
-    function initPdfPreviewHandler() {
-        if (document.documentElement.dataset.pdfPreviewHandler === '1') {
+        if (!modalElement) {
+            console.error('Modal Preview PDF tidak ditemukan.');
             return;
         }
 
-        document.documentElement.dataset.pdfPreviewHandler = '1';
+        const iframe = modalElement.querySelector('#pdfPreviewFrame');
+        const loading = modalElement.querySelector('#pdfPreviewLoading');
+        const patientInfo = modalElement.querySelector('#pdfPreviewPatient');
+        const openNewTab = modalElement.querySelector('#pdfPreviewOpenNewTab');
 
-        document.addEventListener('click', function (event) {
-            const button = event.target.closest(
-                '.pengkajian-monitoring-page .js-preview-pengkajian-pdf'
-            );
+        if (!iframe) return;
 
-            if (!button) return;
+        // Cegah klik berulang ketika modal sedang dibuka
+        if (
+            modalElement.dataset.opening === '1' ||
+            modalElement.classList.contains('show')
+        ) {
+            return;
+        }
 
-            const modalElement = document.getElementById(
-                'modalPreviewPengkajianPdf'
-            );
+        modalElement.dataset.opening = '1';
 
-            const iframe = document.getElementById('pdfPreviewFrame');
-            const loading = document.getElementById('pdfPreviewLoading');
-            const patientInfo = document.getElementById('pdfPreviewPatient');
-            const openNewTab = document.getElementById('pdfPreviewOpenNewTab');
+        // Tampilkan loading
+        loading?.classList.remove('d-none');
 
-            if (!modalElement || !iframe) return;
+        // Informasi pasien
+        if (patientInfo) {
+            patientInfo.textContent = button.dataset.pasien || '';
+        }
 
-            // Cegah pemanggilan ketika modal sedang terbuka
-            if (modalElement.classList.contains('show')) return;
+        // Link alternatif
+        if (openNewTab) {
+            openNewTab.href = url;
+        }
 
-            const url = button.dataset.url;
-
-            if (!url) return;
-
-            const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
-
-            loading?.classList.remove('d-none');
-
-            if (patientInfo) {
-                patientInfo.textContent = button.dataset.pasien || '';
+        // Pasang listener load pada iframe yang sedang aktif.
+        // Gunakan onload agar tidak menumpuk listener setiap klik.
+        iframe.onload = function () {
+            if (
+                iframe.src &&
+                !iframe.src.endsWith('about:blank')
+            ) {
+                loading?.classList.add('d-none');
             }
+        };
 
-            if (openNewTab) {
-                openNewTab.href = url;
-            }
+        // Tampilkan modal
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
 
-            // Tampilkan modal satu kali
-            modal.show();
+        modal.show();
 
-            // Muat PDF
-            iframe.src = url;
-        });
-    }
+        // Mulai memuat PDF
+        iframe.src = url;
+    });
 
     /**
      * =========================================================
-     * INITIALIZATION
+     * MODAL HIDDEN
+     * EVENT DELEGATION
      * =========================================================
      */
-    function init() {
-        initOpenEmr();
-        initPdfPreview();
-        initPdfPreviewHandler();
-    }
+    document.addEventListener('hidden.bs.modal', function (event) {
+        if (event.target.id !== 'modalPreviewPengkajianPdf') {
+            return;
+        }
 
-    document.addEventListener('DOMContentLoaded', init);
-    document.addEventListener('livewire:navigated', init);
+        const modalElement = event.target;
+
+        const iframe = modalElement.querySelector('#pdfPreviewFrame');
+        const loading = modalElement.querySelector('#pdfPreviewLoading');
+        const patientInfo = modalElement.querySelector('#pdfPreviewPatient');
+        const openNewTab = modalElement.querySelector('#pdfPreviewOpenNewTab');
+
+        // Hentikan pemuatan PDF dan bersihkan iframe
+        if (iframe) {
+            iframe.onload = null;
+            iframe.src = 'about:blank';
+        }
+
+        // Kembalikan tampilan loading untuk pembukaan berikutnya
+        loading?.classList.remove('d-none');
+
+        if (patientInfo) {
+            patientInfo.textContent = '';
+        }
+
+        if (openNewTab) {
+            openNewTab.removeAttribute('href');
+        }
+
+        modalElement.dataset.opening = '0';
+    });
+
+    /**
+     * =========================================================
+     * MODAL SHOW
+     * =========================================================
+     */
+    document.addEventListener('show.bs.modal', function (event) {
+        if (event.target.id !== 'modalPreviewPengkajianPdf') {
+            return;
+        }
+
+        event.target.dataset.opening = '1';
+    });
+
+    console.info('Pengkajian Monitoring events initialized.');
 
 })();

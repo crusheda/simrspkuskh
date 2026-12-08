@@ -20,7 +20,7 @@
 .pengkajian-monitoring-page .monitoring-card {
     border: 1px solid var(--bs-border-color);
     border-radius: 13px;
-    background: var(--bs-card-bg, var(--bs-body-bg));
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
     box-shadow: 0 2px 10px rgba(0, 0, 0, .025);
     overflow: hidden;
 }
@@ -34,7 +34,7 @@
     padding: 15px;
     border: 1px solid var(--bs-border-color);
     border-radius: 13px;
-    background: var(--bs-card-bg, var(--bs-body-bg));
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 
 .pengkajian-monitoring-page .stat-icon {
@@ -213,7 +213,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--bs-body-bg);
+    /* background: var(--bs-body-bg); */
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
     text-align: center;
     transition: opacity .2s ease;
 }

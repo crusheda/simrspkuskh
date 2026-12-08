@@ -105,6 +105,17 @@
             <span>Pengkajian Awal</span>
         </a>
         @endcan
+        @can('monitoring_resume_rawat_inap')
+        <a
+            href="{{ route('v3.monitoring.resumeranap') }}"
+            wire:navigate
+            wire:current="active"
+            class="app-nav-link"
+        >
+            <i class="bi bi-file-earmark-medical"></i>
+            <span>Resume Rawat Inap</span>
+        </a>
+        @endcan
     </nav>
     @endcanany
 

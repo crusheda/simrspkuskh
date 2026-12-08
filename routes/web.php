@@ -44,6 +44,7 @@ use App\Livewire\Display\Bed;
 use App\Livewire\Display\Rating;
 use App\Livewire\Monitoring\BerkasKlaim;
 use App\Livewire\Monitoring\PengkajianAwal;
+use App\Livewire\Monitoring\ResumeRawatInap;
 use App\Livewire\Dashboard;
 use App\Livewire\Monitoring;
 use App\Livewire\EMR;
@@ -78,6 +79,7 @@ Route::middleware(['auth'])
         Route::get('/monitoring/berkas-klaim', BerkasKlaim::class)->name('v3.monitoring.berkasklaim');
         Route::get('/monitoring/pengkajian-awal',PengkajianAwal::class)->name('v3.monitoring.pengkajianawal');
         Route::get('/monitoring/pengkajian-awal/{kunjungan}/print',[PrintPreviewController::class, 'printPreview'])->name('v3.monitoring.pengkajianawal.print');
+        Route::get('/monitoring/resume-rawat-inap', ResumeRawatInap::class)->name('v3.monitoring.resumeranap');
 
         Route::get('/profil', Profil::class)->name('v3.profil');
         Route::get('/capaian', Capaian::class)->name('v3.capaian');

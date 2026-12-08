@@ -220,6 +220,18 @@ class CropExistingEmployeeSignatures extends Command
 
         imagedestroy($cropped);
 
+        $this->line(sprintf(
+            'Ukuran asli: %dx%d | Area tanda tangan: (%d,%d)-(%d,%d) | Ukuran crop: %dx%d',
+            $width,
+            $height,
+            $cropX,
+            $cropY,
+            $cropRight,
+            $cropBottom,
+            $cropWidth,
+            $cropHeight
+        ));
+
         return is_string($result) && $result !== ''
             ? $result
             : null;
