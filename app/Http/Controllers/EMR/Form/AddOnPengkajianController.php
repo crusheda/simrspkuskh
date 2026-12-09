@@ -10473,10 +10473,64 @@ class AddOnPengkajianController extends Controller
         if ($perencanaan) {
             $data['pri_ruang'] = $perencanaan->JENIS_RUANG_PERAWATAN;
             $data['pri_perawatan'] = $perencanaan->JENIS_PERAWATAN;
-            $data['pri_indikasi'] = $perencanaan->INDIKASI;
+            // $data['pri_indikasi'] = $perencanaan->INDIKASI;
             $data['pri_ket'] = $perencanaan->DESKRIPSI;
             $data['pri_dpjp'] = $perencanaan->DOKTER;
             $data['tanggal'] = $perencanaan->DIBUAT_TANGGAL;
+
+            $labelAts = [
+                'ancaman_nyawa' => 'Mengancam nyawa, membahayakan diri dan orang lain/lingkungan',
+                'gangguan_jalan_napas' => 'Adanya gangguan pada jalan napas, pernapasan, dan sirkulasi',
+                'penurunan_kesadaran' => 'Adanya penurunan kesadaran',
+                'gangguan_hemodinamik' => 'Adanya gangguan hemodinamik',
+                'tindakan_segera' => 'Memerlukan tindakan segera',
+                'tidak_memenuhi_kriteria' => 'Tidak memenuhi kriteria Gawat Darurat',
+            ];
+
+            $indikasiTersimpan = (string) ($perencanaan->INDIKASI ?? '');
+            $atsAlasan = [];
+            $indikasiTambahan = $indikasiTersimpan;
+
+            if (str_starts_with($indikasiTersimpan, "Indikasi Rawat Inap:\n")) {
+                $bagian = preg_split(
+                    "/\r?\nIndikasi tambahan:\r?\n/",
+                    $indikasiTersimpan,
+                    2
+                );
+
+                if (count($bagian) === 2) {
+                    $bagianCheckbox = $bagian[0];
+                    $indikasiTambahan = trim($bagian[1]);
+
+                    if ($indikasiTambahan === '-') {
+                        $indikasiTambahan = '';
+                    }
+
+                    $labelToCode = array_flip($labelAts);
+
+                    foreach (preg_split('/\r?\n/', $bagianCheckbox) as $baris) {
+                        $baris = trim($baris);
+
+                        // Mendukung format lama yang menyimpan [kode].
+                        if (preg_match('/^- \[([a-z_]+)\]/', $baris, $matches)) {
+                            if (isset($labelAts[$matches[1]])) {
+                                $atsAlasan[] = $matches[1];
+                            }
+                            continue;
+                        }
+
+                        // Format terbaru menyimpan label saja.
+                        $label = preg_replace('/^- /', '', $baris);
+
+                        if (isset($labelToCode[$label])) {
+                            $atsAlasan[] = $labelToCode[$label];
+                        }
+                    }
+                }
+            }
+
+            $data['ats_alasan'] = $atsAlasan;
+            $data['pri_indikasi'] = $indikasiTambahan;
         }
 
         return response()->json([
@@ -10526,6 +10580,34 @@ class AddOnPengkajianController extends Controller
                 // Jika belum ada data, mulai dari 1
                 $nomor = $lastNomor ? str_pad(((int)$lastNomor + 1), 6, '0', STR_PAD_LEFT) : '000001';
 
+                //Indikasi Ranap
+                $labelAts = [
+                    'ancaman_nyawa' => 'Mengancam nyawa, membahayakan diri dan orang lain/lingkungan',
+                    'gangguan_jalan_napas' => 'Adanya gangguan pada jalan napas, pernapasan, dan sirkulasi',
+                    'penurunan_kesadaran' => 'Adanya penurunan kesadaran',
+                    'gangguan_hemodinamik' => 'Adanya gangguan hemodinamik',
+                    'tindakan_segera' => 'Memerlukan tindakan segera',
+                    'tidak_memenuhi_kriteria' => 'Tidak memenuhi kriteria Gawat Darurat',
+                ];
+
+                $pilihanAts = collect((array) $request->input('ats_alasan', []))
+                    ->filter(fn ($kode) => array_key_exists($kode, $labelAts))
+                    ->unique()
+                    ->values();
+
+                $indikasiBaris = ['Indikasi Rawat Inap:'];
+
+                foreach ($pilihanAts as $kode) {
+                    $indikasiBaris[] = '- '. $labelAts[$kode];
+                }
+
+                $indikasiTambahan = trim((string) $request->input('pri_indikasi', ''));
+
+                $indikasiBaris[] = 'Indikasi tambahan:';
+                $indikasiBaris[] = $indikasiTambahan !== '' ? $indikasiTambahan : '-';
+
+                $indikasiGabungan = implode("\n", $indikasiBaris);
+
                 // Perencanaan Rawat Inap
                 DB::table('medicalrecord.perencanaan_rawat_inap')->updateOrInsert(
                     [
@@ -10536,8 +10618,9 @@ class AddOnPengkajianController extends Controller
                         'NOMOR_REFERENSI'       => '',
                         'JENIS_RUANG_PERAWATAN' => $request->pri_ruang,
                         'JENIS_PERAWATAN'       => $request->pri_perawatan,
-                        'INDIKASI'              => $request->pri_indikasi,
-                        'DESKRIPSI'            => $request->pri_ket,
+                        // 'INDIKASI'              => $request->pri_indikasi,
+                        'INDIKASI' => $indikasiGabungan,
+                        'DESKRIPSI'             => $request->pri_ket,
                         'DOKTER'                => $request->pri_dpjp,
                         'OLEH'                  => auth()->id(),
                         'STATUS'                => 1,

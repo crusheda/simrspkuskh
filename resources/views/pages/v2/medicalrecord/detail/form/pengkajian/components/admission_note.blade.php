@@ -218,13 +218,47 @@
                         <span class="input-group-text"><i class="feather icon-calendar"></i></span>
                     </div>
                 </div>
-                <div class="col-md-6 mb-3">
+                {{-- <div class="col-md-6 mb-3">
                     <label class="form-label fw-bold">Indikasi</label>
                     <textarea class="form-control" name="pri_indikasi" id="pri_indikasi" rows="3"></textarea>
+                </div> --}}
+                <div class="col-md-6 mb-3">
+                    <div class="form-group">
+                    <label class="form-label fw-bold" for="ats_alasan">
+                        Indikasi Rawat Inap
+                    </label>
+
+                        @foreach ([
+                            'ancaman_nyawa' => 'Mengancam nyawa, membahayakan diri dan orang lain/lingkungan',
+                            'gangguan_jalan_napas' => 'Adanya gangguan pada jalan napas, pernapasan, dan sirkulasi',
+                            'penurunan_kesadaran' => 'Adanya penurunan kesadaran',
+                            'gangguan_hemodinamik' => 'Adanya gangguan hemodinamik',
+                            'tindakan_segera' => 'Memerlukan tindakan segera',
+                            'tidak_memenuhi_kriteria' => 'Tidak memenuhi kriteria Gawat Darurat',
+                        ] as $kode => $label)
+                            <div class="form-check mb-1">
+                                <input
+                                    class="form-check-input"
+                                    type="checkbox"
+                                    name="ats_alasan[]"
+                                    id="ats_alasan_{{ $kode }}"
+                                    value="{{ $kode }}"
+                                >
+                                <label
+                                    class="form-check-label"
+                                    for="ats_alasan_{{ $kode }}"
+                                >
+                                    {{ $label }}
+                                </label>
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
                 <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold" for="pri_indikasi">Indikasi Tambahan</label>
+                    <textarea class="form-control mb-2" name="pri_indikasi" id="pri_indikasi" rows="2"></textarea>
                     <label class="form-label fw-bold">Keterangan</label>
-                    <textarea class="form-control" name="pri_ket" id="pri_ket" rows="3"></textarea>
+                    <textarea class="form-control" name="pri_ket" id="pri_ket" rows="2"></textarea>
                 </div>
                 {{-- <div class="col-md-12 mb-3">
                     <label class="form-label fw-bold">DPJP</label>
@@ -360,6 +394,13 @@
             const data = getFormDataByName($form, {
                 NOKUNJ: window.EMRData.kunjungan
             });
+
+            data.ats_alasan = $form
+                .find('input[name="ats_alasan[]"]:checked')
+                .map(function () {
+                    return this.value;
+                })
+                .get();
 
             delete data.NOKUNJ;
 
@@ -550,11 +591,11 @@
                 pri_tgl:
                     '#pri_tgl',
 
-                pri_indikasi:
-                    '#pri_indikasi',
+                // pri_indikasi:
+                //     '#pri_indikasi',
 
-                pri_ket:
-                    '#pri_ket'
+                // pri_ket:
+                //     '#pri_ket'
             };
 
 
@@ -601,6 +642,13 @@
 
             });
 
+            if (!hasAdmissionIndikasi()) {
+                complete = false;
+                $form.find('#pri_indikasi').addClass('is-invalid');
+            } else {
+                $form.find('#pri_indikasi').removeClass('is-invalid');
+            }
+
 
             // console.log(
             //     'PRI LENGKAP:',
@@ -628,8 +676,8 @@
                 '#pri_ruang',
                 '#pri_perawatan',
                 '#pri_tgl',
-                '#pri_indikasi',
-                '#pri_ket'
+                // '#pri_indikasi',
+                // '#pri_ket'
             ];
 
             let valid = true;
@@ -664,6 +712,19 @@
                     );
                 }
             });
+
+            if (!hasAdmissionIndikasi()) {
+                valid = false;
+
+                const $indikasi = $form.find('#pri_indikasi');
+                $indikasi.addClass('is-invalid');
+
+                if (!firstInvalid) {
+                    firstInvalid = $indikasi;
+                }
+            } else {
+                $form.find('#pri_indikasi').removeClass('is-invalid');
+            }
 
             /*
             * DPJP otomatis.
@@ -943,6 +1004,14 @@
                         .val(
                             tlt.pri_indikasi ?? ''
                         );
+
+                    const pilihanAts = Array.isArray(tlt.ats_alasan)
+                        ? tlt.ats_alasan.map(String)
+                        : [];
+
+                    $form.find('input[name="ats_alasan[]"]').each(function () {
+                        $(this).prop('checked', pilihanAts.includes(String(this.value)));
+                    });
 
 
                     // ==================================================
@@ -1460,6 +1529,18 @@
             }, 300);
         }
 
+        function hasAdmissionIndikasi() {
+            const adaCheckbox = $form
+                .find('input[name="ats_alasan[]"]:checked')
+                .length > 0;
+
+            const adaTeks = $.trim(
+                $form.find('#pri_indikasi').val() || ''
+            ) !== '';
+
+            return adaCheckbox || adaTeks;
+        }
+
 
         // ==========================================================
         // DOCUMENT READY
@@ -1720,6 +1801,17 @@
 
                 }
             );
+
+            // ======================================================
+            // CEKLIST
+            // ======================================================
+            $form.on('change', 'input[name="ats_alasan[]"]', function () {
+                if (isAdmissionNoteLoading || isAdmissionNoteHydrating) {
+                    return;
+                }
+
+                triggerAdmissionPRIAutosave();
+            });
 
 
             // ======================================================
