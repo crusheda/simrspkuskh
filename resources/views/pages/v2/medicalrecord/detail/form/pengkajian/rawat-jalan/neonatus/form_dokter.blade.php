@@ -68,6 +68,11 @@
                             @include('pages.v2.medicalrecord.detail.form.pengkajian.components.diagnosis_icd')
                         </div>
                     </div>
+                    <div class="col-md-12">
+                        <div class="mb-3">
+                            @include('pages.v2.medicalrecord.detail.form.pengkajian.components.prosedur_icd')
+                        </div>
+                    </div>
                     <div class="form-group mb-2">
                         <h5 class="border-bottom pb-2 mb-3 text-primary">
                             <strong><em>Plan </em>(P) : </strong>

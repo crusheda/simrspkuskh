@@ -69,6 +69,11 @@
                     @include('pages.v2.medicalrecord.detail.form.pengkajian.components.diagnosis_icd')
                 </div>
             </div>
+            <div class="col-md-12">
+                <div class="mb-3">
+                    @include('pages.v2.medicalrecord.detail.form.pengkajian.components.prosedur_icd')
+                </div>
+            </div>
             <div class="col-md-12 mb-3">
                 @include('pages.v2.medicalrecord.detail.form.pengkajian.components.tata_laksana_terapi',['section' => '#riA_dokter'])
             </div>
