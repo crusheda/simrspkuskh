@@ -15,6 +15,7 @@ use PhpOffice\PhpWord\TemplateProcessor;
 use PhpOffice\PhpWord\Settings;
 use PhpOffice\PhpWord\Element\TextRun;
 use Illuminate\Support\Facades\Log;
+use App\Helpers\ImageHelper;
 use Carbon\Carbon;
 use Throwable;
 use Storage;
@@ -31,10 +32,16 @@ class ResumeRanapController extends Controller
     }
 
     /**
-     * Ukuran tanda tangan pada dokumen Word (pixel).
+     * Batas maksimal ukuran tanda tangan pada dokumen Word (pixel).
+     * Rasio gambar selalu dipertahankan.
      */
-    private const TTD_DPJP_WIDTH = 80;
-    private const TTD_PASIEN_WIDTH = 60;
+    private const TTD_DPJP_MAX_WIDTH  = 80;
+    private const TTD_DPJP_MAX_HEIGHT = 45;
+
+    private const TTD_PASIEN_MAX_WIDTH  = 70;
+    private const TTD_PASIEN_MAX_HEIGHT = 40;
+
+    private const TTD_QR_SIZE = 60;
 
     /**
      * Nama tabel Resume Rawat Inap.
@@ -232,6 +239,9 @@ class ResumeRanapController extends Controller
                 'message' => 'Ukuran gambar tanda tangan terlalu besar.',
             ], 422);
         }
+
+        // Crop otomatis area transparan TTD pasien
+        $binary = ImageHelper::trimTransparentPng($binary);
 
         /*
         |--------------------------------------------------------------------------
@@ -3267,6 +3277,7 @@ class ResumeRanapController extends Controller
             | 13. MASUKKAN GAMBAR TANDA TANGAN DPJP
             |--------------------------------------------------------------------------
             */
+
             if (
                 $ttdDpjpPath &&
                 Storage::disk('public')->exists($ttdDpjpPath)
@@ -3275,27 +3286,14 @@ class ResumeRanapController extends Controller
                     $ttdDpjpPath
                 );
 
-                [$originalWidth, $originalHeight] = getimagesize(
-                    $imagePath
+                self::setImgWord(
+                    $templateProcessor,
+                    'TTD_DPJP',
+                    $imagePath,
+                    self::TTD_DPJP_MAX_WIDTH,
+                    self::TTD_DPJP_MAX_HEIGHT
                 );
 
-                if ($originalWidth > 0) {
-                    $targetWidth = self::TTD_DPJP_WIDTH;
-
-                    $targetHeight = $targetWidth
-                        * ($originalHeight / $originalWidth);
-
-                    $templateProcessor->setImageValue(
-                        'TTD_DPJP',
-                        [
-                            'path' => $imagePath,
-                            'width' => $targetWidth,
-                            'height' => $targetHeight,
-                        ]
-                    );
-                } else {
-                    $templateProcessor->setValue('TTD_DPJP', '');
-                }
             } else {
                 // Jika TTD belum tersedia, placeholder dikosongkan.
                 $templateProcessor->setValue('TTD_DPJP', '');
@@ -3330,22 +3328,18 @@ class ResumeRanapController extends Controller
 
                 $imageInfo = @getimagesize($imagePath);
 
-                if ($imageInfo && $imageInfo[0] > 0 && $imageInfo[1] > 0) {
-
-                    $targetWidth = self::TTD_PASIEN_WIDTH;
-
-                    $targetHeight = $targetWidth
-                        * ($imageInfo[1] / $imageInfo[0]);
-
-                    self::setImgWord($templateProcessor, 'TTD_PASIEN', $imagePath, 50);
-                    // $templateProcessor->setImageValue(
-                    //     'TTD_PASIEN',
-                    //     [
-                    //         'path'   => $imagePath,
-                    //         'width'  => $targetWidth,
-                    //         'height' => $targetHeight,
-                    //     ]
-                    // );
+                if (
+                    $imageInfo &&
+                    $imageInfo[0] > 0 &&
+                    $imageInfo[1] > 0
+                ) {
+                    self::setImgWord(
+                        $templateProcessor,
+                        'TTD_PASIEN',
+                        $imagePath,
+                        self::TTD_PASIEN_MAX_WIDTH,
+                        self::TTD_PASIEN_MAX_HEIGHT
+                    );
 
                 } else {
                     $templateProcessor->setValue('TTD_PASIEN', '');
@@ -3381,13 +3375,12 @@ class ResumeRanapController extends Controller
 
                     if (File::exists($temporaryQr)) {
 
-                        $templateProcessor->setImageValue(
+                        self::setImgWord(
+                            $templateProcessor,
                             'TTD_PASIEN',
-                            [
-                                'path'   => $temporaryQr,
-                                'width'  => 60,
-                                'height' => 60,
-                            ]
+                            $temporaryQr,
+                            self::TTD_QR_SIZE,
+                            self::TTD_QR_SIZE
                         );
 
                     } else {
@@ -3519,24 +3512,75 @@ class ResumeRanapController extends Controller
         }
     }
 
-    public static function setImgWord(TemplateProcessor $templateProcessor, string $key, string $imagePath, int $targetWidth)
-    {
+    // ====================================================================================================================================
+    // =============================================================  ADD ONS  ============================================================
+    // ====================================================================================================================================
+    // public static function setImgWord(TemplateProcessor $templateProcessor, string $key, string $imagePath, int $targetWidth)
+    // {
+    //     if (!file_exists($imagePath)) {
+    //         throw new \Exception("Gambar TTE tidak ditemukan: {$imagePath}");
+    //     }
+
+    //     [$originalWidth, $originalHeight] = getimagesize($imagePath);
+
+    //     if ($originalWidth === 0) {
+    //         throw new \Exception("Lebar gambar 0: {$imagePath}");
+    //     }
+
+    //     $ratio = $originalHeight / $originalWidth;
+    //     $targetHeight = $targetWidth * $ratio;
+
+    //     $templateProcessor->setImageValue($key, [
+    //         'path' => $imagePath,
+    //         'width' => $targetWidth,
+    //         'height' => $targetHeight,
+    //     ]);
+    // }
+    public static function setImgWord(
+        TemplateProcessor $templateProcessor,
+        string $key,
+        string $imagePath,
+        int $maxWidth = 70,
+        int $maxHeight = 45
+    ) {
         if (!file_exists($imagePath)) {
             throw new \Exception("Gambar TTE tidak ditemukan: {$imagePath}");
         }
 
-        [$originalWidth, $originalHeight] = getimagesize($imagePath);
+        $imageInfo = @getimagesize($imagePath);
 
-        if ($originalWidth === 0) {
-            throw new \Exception("Lebar gambar 0: {$imagePath}");
+        if (
+            !$imageInfo ||
+            $imageInfo[0] <= 0 ||
+            $imageInfo[1] <= 0
+        ) {
+            throw new \Exception("Dimensi gambar tidak valid: {$imagePath}");
         }
 
-        $ratio = $originalHeight / $originalWidth;
-        $targetHeight = $targetWidth * $ratio;
+        [$originalWidth, $originalHeight] = $imageInfo;
+
+        // Hitung skala berdasarkan batas lebar dan tinggi.
+        // Nilai 1 mencegah gambar kecil diperbesar.
+        $scale = min(
+            $maxWidth / $originalWidth,
+            $maxHeight / $originalHeight,
+            1
+        );
+
+        // Pertahankan rasio asli gambar.
+        $targetWidth = max(
+            1,
+            (int) round($originalWidth * $scale)
+        );
+
+        $targetHeight = max(
+            1,
+            (int) round($originalHeight * $scale)
+        );
 
         $templateProcessor->setImageValue($key, [
-            'path' => $imagePath,
-            'width' => $targetWidth,
+            'path'   => $imagePath,
+            'width'  => $targetWidth,
             'height' => $targetHeight,
         ]);
     }

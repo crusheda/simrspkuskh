@@ -1049,18 +1049,11 @@
 
             try {
                 // Crop tanda tangan sebelum dikirim ke server.
-                const payload = cropSignatureCanvas(canvas);
+                // const payload = cropSignatureCanvas(canvas);
 
-                if (!payload) {
-
-                    notify(
-                        'warning',
-                        'Tanda tangan kosong',
-                        'Area tanda tangan tidak ditemukan. Silakan ulangi tanda tangan.'
-                    );
-
-                    return;
-                }
+                // Kirim canvas asli.
+                // Proses auto crop dilakukan oleh ResumeRajalController.
+                const payload = canvas.toDataURL('image/png');
 
                 const response = await $.ajax({
                     url: `${baseUrl}/ttd`,

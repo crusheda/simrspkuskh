@@ -7106,24 +7106,59 @@ class BerkasKlaimController extends Controller
     // ====================================================================================================================================
     // =============================================================  ADD ONS  ============================================================
     // ====================================================================================================================================
-    public static function setImgWord(TemplateProcessor $templateProcessor, string $key, string $imagePath, int $targetWidth)
-    {
+    // public static function setImgWord(TemplateProcessor $templateProcessor, string $key, string $imagePath, int $targetWidth)
+    // {
+    //     if (!file_exists($imagePath)) {
+    //         throw new \Exception("Gambar TTE tidak ditemukan: {$imagePath}");
+    //     }
+
+    //     [$originalWidth, $originalHeight] = getimagesize($imagePath);
+
+    //     if ($originalWidth === 0) {
+    //         throw new \Exception("Lebar gambar 0: {$imagePath}");
+    //     }
+
+    //     $ratio = $originalHeight / $originalWidth;
+    //     $targetHeight = $targetWidth * $ratio;
+
+    //     $templateProcessor->setImageValue($key, [
+    //         'path' => $imagePath,
+    //         'width' => $targetWidth,
+    //         'height' => $targetHeight,
+    //     ]);
+    // }
+    public static function setImgWord(
+        TemplateProcessor $templateProcessor,
+        string $key,
+        string $imagePath,
+        int $maxWidth = 70, // max lebar gambar dalam mm
+        int $maxHeight = 45 // max tinggi gambar dalam mm
+    ) {
         if (!file_exists($imagePath)) {
             throw new \Exception("Gambar TTE tidak ditemukan: {$imagePath}");
         }
 
-        [$originalWidth, $originalHeight] = getimagesize($imagePath);
+        $imageInfo = getimagesize($imagePath);
 
-        if ($originalWidth === 0) {
-            throw new \Exception("Lebar gambar 0: {$imagePath}");
+        if (!$imageInfo || $imageInfo[0] <= 0 || $imageInfo[1] <= 0) {
+            throw new \Exception("Dimensi gambar tidak valid: {$imagePath}");
         }
 
-        $ratio = $originalHeight / $originalWidth;
-        $targetHeight = $targetWidth * $ratio;
+        [$originalWidth, $originalHeight] = $imageInfo;
+
+        // Pertahankan rasio asli gambar.
+        $scale = min(
+            $maxWidth / $originalWidth,
+            $maxHeight / $originalHeight,
+            1
+        );
+
+        $targetWidth = max(1, (int) round($originalWidth * $scale));
+        $targetHeight = max(1, (int) round($originalHeight * $scale));
 
         $templateProcessor->setImageValue($key, [
-            'path' => $imagePath,
-            'width' => $targetWidth,
+            'path'   => $imagePath,
+            'width'  => $targetWidth,
             'height' => $targetHeight,
         ]);
     }

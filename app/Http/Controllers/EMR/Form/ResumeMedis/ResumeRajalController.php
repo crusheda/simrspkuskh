@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use App\Helpers\ImageHelper;
 use Carbon\Carbon;
 
 class ResumeRajalController extends Controller
@@ -343,6 +344,22 @@ class ResumeRajalController extends Controller
             !$imageInfo || $imageInfo['mime'] !== 'image/png',
             422,
             'Format tanda tangan harus PNG.'
+        );
+
+        // =====================================================
+        // AUTO CROP TANDA TANGAN
+        // Menggunakan mekanisme yang sama dengan Profil.php
+        // =====================================================
+        // Crop otomatis area transparan TTD pasien
+        $binary = ImageHelper::trimTransparentPng($binary);
+
+        // Validasi ulang hasil crop.
+        $imageInfo = @getimagesizefromstring($binary);
+
+        abort_if(
+            !$imageInfo || $imageInfo['mime'] !== 'image/png',
+            422,
+            'Hasil crop tanda tangan tidak valid.'
         );
 
         $disk = Storage::disk('public');
