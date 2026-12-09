@@ -50,6 +50,43 @@
             {{-- BODY --}}
             <div class="card-body">
 
+                <div id="resume_source_alert" class="alert alert-info d-none mb-3">
+                    <div class="d-flex align-items-start gap-2">
+                        <i class="ti ti-info-circle fs-5"></i>
+                        <div>
+                            <strong id="resume_source_alert_title">
+                                Informasi Sumber Data
+                            </strong>
+                            <div id="resume_source_alert_message" class="small mt-1"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="resume_poli_selector_wrapper" class="card border mb-3 d-none">
+                    <div class="card-body py-3">
+                        <div class="row align-items-center">
+                            <div class="col-md-4">
+                                <label for="resume_kunjungan_poli" class="form-label mb-1">
+                                    Sumber Data Kunjungan Poli
+                                </label>
+                                <small class="text-muted d-block">
+                                    Pilih kunjungan Poli yang menjadi sumber pengisian Resume.
+                                </small>
+                            </div>
+
+                            <div class="col-md-8">
+                                <select
+                                    id="resume_kunjungan_poli"
+                                    class="form-select"
+                                    autocomplete="off"
+                                >
+                                    <option value="">Memuat kunjungan Poli...</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <fieldset id="resume_fields" class="border-0 p-0 m-0">
 
                     <div class="row">
@@ -194,85 +231,152 @@
                             </div>
                         </div>
 
-                        {{-- DIAGNOSIS --}}
+                        {{-- DIAGNOSIS ICD-10 --}}
                         <div class="row">
                             <div class="col-md-12 mb-3">
                                 <div class="card card-body border border-dashed border-danger mb-0">
-                                    <div class="row">
-                                        <div class="col-md-4 mb-3">
-                                            <div class="form-group">
-                                                <h6>
-                                                    Coding Diagnosa <span class="badge text-bg-info ms-1 me-1 p-1 py-0">Utama</span>
-                                                    [<b class="text-danger">ICD 10</b>]
-                                                </h6>
+                                    <div class="form-group">
+                                        <h6>
+                                            Diagnosis
+                                            <span class="badge text-bg-danger ms-1">ICD-10</span>
+                                        </h6>
 
+                                        <div class="d-flex align-items-center gap-2 mb-2">
+                                            <div class="flex-grow-1">
                                                 <textarea
                                                     class="form-control"
-                                                    name="diagnosa_utama"
-                                                    rows="2"></textarea>
+                                                    id="resume_diag_detail"
+                                                    placeholder="Masukkan diagnosis..."
+                                                    rows="1"
+                                                ></textarea>
+                                            </div>
+
+                                            <div class="flex-shrink-0">
+                                                <div class="form-check mb-0">
+                                                    <input
+                                                        class="form-check-input check-primary"
+                                                        type="checkbox"
+                                                        id="resume_diag_utama"
+                                                        value="1"
+                                                    >
+                                                    <label
+                                                        class="form-check-label"
+                                                        for="resume_diag_utama"
+                                                    >
+                                                        Diagnosis Utama
+                                                    </label>
+                                                </div>
+                                            </div>
+
+                                            <div class="flex-shrink-0">
+                                                <div class="btn-group">
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-success"
+                                                        id="btnResumeTambahDiagnosis"
+                                                        title="Tambah Diagnosis"
+                                                    >
+                                                        <i class="ri-add-box-line"></i>
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-subtle-warning"
+                                                        id="btnResumeRefreshDiagnosis"
+                                                        title="Refresh Diagnosis"
+                                                    >
+                                                        <i class="ri-refresh-line"></i>
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
-                                        <div class="col-md-4 mb-3">
-                                            <div class="form-group">
-                                                <h6>
-                                                    Coding Diagnosa <span class="badge text-bg-warning ms-1 me-1 p-1 py-0">Sekunder</span>
-                                                    [<b class="text-danger">ICD 10</b>]
-                                                </h6>
 
-                                                <textarea
-                                                    class="form-control"
-                                                    name="diagnosa_sekunder"
-                                                    rows="2"></textarea>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-4 mb-3">
-                                            <div class="form-group">
-                                                <h6>
-                                                    Diagnosa
-                                                    {{-- [<b class="text-danger">ICD 10</b>] --}}
-                                                </h6>
-
-                                                <textarea
-                                                    class="form-control"
-                                                    name="diagnosa_dokter_icd10"
-                                                    rows="2"></textarea>
-                                            </div>
+                                        <div class="table-responsive">
+                                            <table class="table table-bordered align-middle mb-1">
+                                                <thead>
+                                                    <tr>
+                                                        <th style="width:1%">No</th>
+                                                        <th>Diagnosis</th>
+                                                        <th style="width:20%">Kode</th>
+                                                        <th style="width:8%">Utama</th>
+                                                        <th class="text-center" style="width:1%">Aksi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="tblResumeDiagnosisBody">
+                                                    <tr>
+                                                        <td colspan="5" class="text-center">
+                                                            Belum ada data diagnosis
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        {{-- TINDAKAN --}}
+                        {{-- TINDAKAN / PROSEDUR ICD-9-CM --}}
                         <div class="row">
                             <div class="col-md-12 mb-3">
                                 <div class="card card-body border border-dashed border-success mb-0">
-                                    <div class="row">
-                                        <div class="col-md-8 mb-3">
-                                            <div class="form-group">
-                                                <h6>
-                                                    Coding Tindakan / Prosedur Lainnya
-                                                    [<b class="text-success">ICD 9</b>]
-                                                </h6>
+                                    <div class="form-group">
+                                        <h6>
+                                            Tindakan / Prosedur
+                                            <span class="badge text-bg-success ms-1">ICD-9-CM</span>
+                                        </h6>
 
+                                        <div class="d-flex align-items-center gap-2 mb-2">
+                                            <div class="flex-grow-1">
                                                 <textarea
                                                     class="form-control"
-                                                    name="diagnosa_perawat"
-                                                    rows="2"></textarea>
+                                                    id="resume_prosedur_detail"
+                                                    placeholder="Masukkan tindakan / prosedur..."
+                                                    rows="1"
+                                                ></textarea>
+                                            </div>
+
+                                            <div class="flex-shrink-0">
+                                                <div class="btn-group">
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-success"
+                                                        id="btnResumeTambahProsedur"
+                                                        title="Tambah Tindakan"
+                                                    >
+                                                        <i class="ri-add-box-line"></i>
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-subtle-warning"
+                                                        id="btnResumeRefreshProsedur"
+                                                        title="Refresh Tindakan"
+                                                    >
+                                                        <i class="ri-refresh-line"></i>
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
-                                        <div class="col-md-4 mb-3">
-                                            <div class="form-group">
-                                                <h6>
-                                                    Tindakan
-                                                    {{-- [<b class="text-success">ICD 9</b>] --}}
-                                                </h6>
 
-                                                <textarea
-                                                    class="form-control"
-                                                    name="diagnosa_dokter_icd9"
-                                                    rows="2"></textarea>
-                                            </div>
+                                        <div class="table-responsive">
+                                            <table class="table table-bordered align-middle mb-1">
+                                                <thead>
+                                                    <tr>
+                                                        <th style="width:1%">No</th>
+                                                        <th>Tindakan / Prosedur</th>
+                                                        <th style="width:20%">Kode</th>
+                                                        <th class="text-center" style="width:1%">Aksi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="tblResumeProsedurBody">
+                                                    <tr>
+                                                        <td colspan="4" class="text-center">
+                                                            Belum ada data tindakan
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
                                         </div>
                                     </div>
                                 </div>
@@ -748,38 +852,45 @@
 
             {{-- FOOTER --}}
             <div class="card-footer d-flex justify-content-left align-items-center flex-wrap gap-2">
+                <button
+                    type="button"
+                    class="btn btn-outline-danger d-none"
+                    id="btn_hapus_resume">
+                    <i class="ph-duotone ph-trash me-1"></i>
+                    Hapus/Reset Resume
+                </button>
+
                 <button type="button"
-                        class="btn btn-subtle-primary"
-                        id="btn_preview_resume_ranap">
+                    class="btn btn-subtle-primary"
+                    id="btn_preview_resume_ranap">
                     <i class="ph-duotone ph-file-pdf me-1"></i>
                     Preview Resume
                 </button>
-                    {{-- <button
-                        type="button"
-                        class="btn btn-success"
-                        id="btn_simpan_resume">
 
-                        <i class="ph-duotone ph-floppy-disk me-2"></i>
-                        Simpan
-                    </button> --}}
+                {{-- <button
+                    type="button"
+                    class="btn btn-success"
+                    id="btn_simpan_resume">
 
-                    <button
-                        type="button"
-                        class="btn btn-primary"
-                        id="btn_final_resume">
+                    <i class="ph-duotone ph-floppy-disk me-2"></i>
+                    Simpan
+                </button> --}}
 
-                        <i class="ph-duotone ph-paper-plane-tilt me-2"></i>
-                        Final Resume Medis
-                    </button>
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="btn_final_resume">
+                    <i class="ph-duotone ph-paper-plane-tilt me-2"></i>
+                    Final Resume Medis
+                </button>
 
-                    <button
-                        type="button"
-                        class="btn btn-danger d-none"
-                        id="btn_batal_final_resume">
-
-                        <i class="ph-duotone ph-lock-open me-2"></i>
-                        Batal Final
-                    </button>
+                <button
+                    type="button"
+                    class="btn btn-danger d-none"
+                    id="btn_batal_final_resume">
+                    <i class="ph-duotone ph-lock-open me-2"></i>
+                    Batal Final
+                </button>
 
             </div>
 
@@ -1034,6 +1145,102 @@
         </div>
 
     </div>
+
+    {{-- MODAL HAPUS RESUME --}}
+    <div class="modal fade" id="modal_hapus_resume" tabindex="-1"
+        aria-labelledby="modal_hapus_resume_label" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-danger" id="modal_hapus_resume_label">
+                        <i class="ph-duotone ph-trash me-2"></i>Hapus Resume Medis
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="alert alert-danger">
+                        <strong>Perhatian! Risiko kehilangan data.</strong>
+                        <p class="mb-0 mt-1">
+                            Resume Medis Rawat Inap akan dinonaktifkan dan tidak lagi
+                            ditampilkan sebagai resume aktif. Pastikan tindakan ini
+                            benar-benar diperlukan.
+                        </p>
+                        <small class="d-block mt-2">
+                            Tindakan ini hanya mengubah record pada tabel
+                            <code>Form Resume Rawat Inap di Database</code>.
+                            Data tanda tangan tidak terhapus dan isian form kembali
+                            seperti semula (Pertama kali tarik data resume).
+                        </small>
+                    </div>
+
+                    <label for="alasan_hapus_resume" class="form-label fw-semibold">
+                        Alasan Hapus <span class="text-danger">*</span>
+                    </label>
+                    <textarea id="alasan_hapus_resume" class="form-control"
+                        rows="3" maxlength="255"
+                        placeholder="Tuliskan alasan penghapusan resume..."></textarea>
+                    <small class="text-muted">Maksimal 255 karakter.</small>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">
+                        Batal
+                    </button>
+                    <button type="button" class="btn btn-danger" id="btn_konfirmasi_hapus_resume">
+                        <i class="ph-duotone ph-trash me-1"></i>
+                        Ya, Hapus Resume
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- MODAL BATAL FINAL --}}
+    <div class="modal fade" id="modal_batal_final_resume" tabindex="-1"
+        aria-labelledby="modal_batal_final_resume_label" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-warning" id="modal_batal_final_resume_label">
+                        <i class="ph-duotone ph-lock-open me-2"></i>Batal Final Resume
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="alert alert-warning">
+                        <strong>Konfirmasi pembatalan finalisasi.</strong>
+                        <p class="mb-0 mt-1">
+                            Resume akan dibuka kembali dan dapat diubah. Perubahan
+                            berikutnya dapat memengaruhi isi dokumen Resume Medis
+                            yang sebelumnya telah difinalisasi. Data Anda akan tercatat
+                            hanya di Database kami sebagai bukti digital.
+                        </p>
+                    </div>
+
+                    <label for="alasan_batal_final_resume" class="form-label fw-semibold">
+                        Alasan Batal Final <span class="text-danger">*</span>
+                    </label>
+                    <textarea id="alasan_batal_final_resume" class="form-control"
+                        rows="3" maxlength="255"
+                        placeholder="Tuliskan alasan pembatalan finalisasi..."></textarea>
+                    <small class="text-muted">Maksimal 255 karakter.</small>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">
+                        Batal
+                    </button>
+                    <button type="button" class="btn btn-warning" id="btn_konfirmasi_batal_final_resume">
+                        <i class="ph-duotone ph-lock-open me-1"></i>
+                        Ya, Batal Final
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 @once

@@ -231,152 +231,85 @@
                             </div>
                         </div>
 
-                        {{-- DIAGNOSIS ICD-10 --}}
+                        {{-- DIAGNOSIS --}}
                         <div class="row">
                             <div class="col-md-12 mb-3">
                                 <div class="card card-body border border-dashed border-danger mb-0">
-                                    <div class="form-group">
-                                        <h6>
-                                            Diagnosis
-                                            <span class="badge text-bg-danger ms-1">ICD-10</span>
-                                        </h6>
+                                    <div class="row">
+                                        <div class="col-md-4 mb-3">
+                                            <div class="form-group">
+                                                <h6>
+                                                    Coding Diagnosa <span class="badge text-bg-info ms-1 me-1 p-1 py-0">Utama</span>
+                                                    [<b class="text-danger">ICD 10</b>]
+                                                </h6>
 
-                                        <div class="d-flex align-items-center gap-2 mb-2">
-                                            <div class="flex-grow-1">
                                                 <textarea
                                                     class="form-control"
-                                                    id="resume_diag_detail"
-                                                    placeholder="Masukkan diagnosis..."
-                                                    rows="1"
-                                                ></textarea>
-                                            </div>
-
-                                            <div class="flex-shrink-0">
-                                                <div class="form-check mb-0">
-                                                    <input
-                                                        class="form-check-input check-primary"
-                                                        type="checkbox"
-                                                        id="resume_diag_utama"
-                                                        value="1"
-                                                    >
-                                                    <label
-                                                        class="form-check-label"
-                                                        for="resume_diag_utama"
-                                                    >
-                                                        Diagnosis Utama
-                                                    </label>
-                                                </div>
-                                            </div>
-
-                                            <div class="flex-shrink-0">
-                                                <div class="btn-group">
-                                                    <button
-                                                        type="button"
-                                                        class="btn btn-success"
-                                                        id="btnResumeTambahDiagnosis"
-                                                        title="Tambah Diagnosis"
-                                                    >
-                                                        <i class="ri-add-box-line"></i>
-                                                    </button>
-
-                                                    <button
-                                                        type="button"
-                                                        class="btn btn-subtle-warning"
-                                                        id="btnResumeRefreshDiagnosis"
-                                                        title="Refresh Diagnosis"
-                                                    >
-                                                        <i class="ri-refresh-line"></i>
-                                                    </button>
-                                                </div>
+                                                    name="diagnosa_utama"
+                                                    rows="5"></textarea>
                                             </div>
                                         </div>
+                                        <div class="col-md-4 mb-3">
+                                            <div class="form-group">
+                                                <h6>
+                                                    Coding Diagnosa <span class="badge text-bg-warning ms-1 me-1 p-1 py-0">Sekunder</span>
+                                                    [<b class="text-danger">ICD 10</b>]
+                                                </h6>
 
-                                        <div class="table-responsive">
-                                            <table class="table table-bordered align-middle mb-1">
-                                                <thead>
-                                                    <tr>
-                                                        <th style="width:1%">No</th>
-                                                        <th>Diagnosis</th>
-                                                        <th style="width:20%">Kode</th>
-                                                        <th style="width:8%">Utama</th>
-                                                        <th class="text-center" style="width:1%">Aksi</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody id="tblResumeDiagnosisBody">
-                                                    <tr>
-                                                        <td colspan="5" class="text-center">
-                                                            Belum ada data diagnosis
-                                                        </td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
+                                                <textarea
+                                                    class="form-control"
+                                                    name="diagnosa_sekunder"
+                                                    rows="5"></textarea>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4 mb-3">
+                                            <div class="form-group">
+                                                <h6>
+                                                    Diagnosa
+                                                    {{-- [<b class="text-danger">ICD 10</b>] --}}
+                                                </h6>
+
+                                                <textarea
+                                                    class="form-control"
+                                                    name="diagnosa_dokter_icd10"
+                                                    rows="5"></textarea>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        {{-- TINDAKAN / PROSEDUR ICD-9-CM --}}
+                        {{-- TINDAKAN --}}
                         <div class="row">
                             <div class="col-md-12 mb-3">
                                 <div class="card card-body border border-dashed border-success mb-0">
-                                    <div class="form-group">
-                                        <h6>
-                                            Tindakan / Prosedur
-                                            <span class="badge text-bg-success ms-1">ICD-9-CM</span>
-                                        </h6>
+                                    <div class="row">
+                                        <div class="col-md-8 mb-3">
+                                            <div class="form-group">
+                                                <h6>
+                                                    Coding Tindakan / Prosedur Lainnya
+                                                    [<b class="text-success">ICD 9</b>]
+                                                </h6>
 
-                                        <div class="d-flex align-items-center gap-2 mb-2">
-                                            <div class="flex-grow-1">
                                                 <textarea
                                                     class="form-control"
-                                                    id="resume_prosedur_detail"
-                                                    placeholder="Masukkan tindakan / prosedur..."
-                                                    rows="1"
-                                                ></textarea>
-                                            </div>
-
-                                            <div class="flex-shrink-0">
-                                                <div class="btn-group">
-                                                    <button
-                                                        type="button"
-                                                        class="btn btn-success"
-                                                        id="btnResumeTambahProsedur"
-                                                        title="Tambah Tindakan"
-                                                    >
-                                                        <i class="ri-add-box-line"></i>
-                                                    </button>
-
-                                                    <button
-                                                        type="button"
-                                                        class="btn btn-subtle-warning"
-                                                        id="btnResumeRefreshProsedur"
-                                                        title="Refresh Tindakan"
-                                                    >
-                                                        <i class="ri-refresh-line"></i>
-                                                    </button>
-                                                </div>
+                                                    name="diagnosa_perawat"
+                                                    rows="5"></textarea>
                                             </div>
                                         </div>
+                                        <div class="col-md-4 mb-3">
+                                            <div class="form-group">
+                                                <h6>
+                                                    Tindakan
+                                                    {{-- [<b class="text-success">ICD 9</b>] --}}
+                                                </h6>
 
-                                        <div class="table-responsive">
-                                            <table class="table table-bordered align-middle mb-1">
-                                                <thead>
-                                                    <tr>
-                                                        <th style="width:1%">No</th>
-                                                        <th>Tindakan / Prosedur</th>
-                                                        <th style="width:20%">Kode</th>
-                                                        <th class="text-center" style="width:1%">Aksi</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody id="tblResumeProsedurBody">
-                                                    <tr>
-                                                        <td colspan="4" class="text-center">
-                                                            Belum ada data tindakan
-                                                        </td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
+                                                <textarea
+                                                    class="form-control"
+                                                    name="diagnosa_dokter_icd9"
+                                                    rows="5"></textarea>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
