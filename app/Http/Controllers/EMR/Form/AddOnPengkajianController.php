@@ -1512,6 +1512,7 @@ class AddOnPengkajianController extends Controller
         return $data;
     }
 
+    // DIAGNOSA ICD 10
     public function getDiagnosis($kunjungan)
     {
         $nopen = DB::table('pendaftaran.kunjungan')->where('NOMOR', $kunjungan)->value('NOPEN');
@@ -1611,6 +1612,118 @@ class AddOnPengkajianController extends Controller
             ->update(['STATUS' => 0]);
 
         return response()->json(['message' => 'Data diagnosa berhasil dihapus.'], 200);
+    }
+
+    // DIAGNOSA ICD 9 PROSEDUR / TINDAKAN
+    public function getProsedur($kunjungan)
+    {
+        $nopen = DB::table('pendaftaran.kunjungan')
+            ->where('NOMOR', $kunjungan)
+            ->value('NOPEN');
+
+        if (!$nopen) {
+            return response()->json([
+                'message' => 'Kunjungan tidak ditemukan.',
+            ], 404);
+        }
+
+        $data = DB::table('medicalrecord.prosedur as pro')
+            ->select(
+                'pro.ID',
+                'pro.TINDAKAN',
+                'pro.KODE as KODE_TINDAKAN',
+                'mrc.STR as NAMA_TINDAKAN'
+            )
+            ->leftJoin('master.mrconso as mrc', function ($join) {
+                $join->on('pro.KODE', '=', 'mrc.CODE')
+                    ->whereNotIn('mrc.TTY', ['HT', 'PS'])
+                    ->where('mrc.SAB', 'ICD9CM_2020');
+            })
+            ->where('pro.NOPEN', $nopen)
+            ->where('pro.STATUS', 1)
+            ->get();
+
+        return response()->json($data);
+    }
+
+    public function simpanProsedur(Request $request, $KUNJUNGAN)
+    {
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'tindakan' => ['required', 'string'],
+            ],
+            [
+                'tindakan.required' => 'Tindakan wajib diisi.',
+            ]
+        );
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Validasi gagal.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $nopen = DB::table('pendaftaran.kunjungan')
+            ->where('NOMOR', $KUNJUNGAN)
+            ->value('NOPEN');
+
+        if (!$nopen) {
+            return response()->json([
+                'message' => 'Kunjungan tidak ditemukan.',
+            ], 404);
+        }
+
+        DB::table('medicalrecord.prosedur')->insert([
+            'NOPEN'          => $nopen,
+            'TINDAKAN'       => $request->tindakan,
+            'KODE'           => '',
+            'SNOMED_CT_ID'   => '',
+            'INACBG'         => 1,
+            'MULTIPLICITY'   => 1,
+            'TINDAKAN_OLEH'  => auth()->id(),
+            'OLEH'           => auth()->id(),
+            'TINDAKAN_TANGGAL' => now(),
+            'TANGGAL'        => now(),
+            'STATUS'         => 1,
+            'INA_GROUPER'    => 1,
+        ]);
+
+        return response()->json([
+            'message' => 'Data tindakan berhasil disimpan.',
+        ], 200);
+    }
+
+    public function hapusProsedur($KUNJUNGAN, $ID)
+    {
+        $nopen = DB::table('pendaftaran.kunjungan')
+            ->where('NOMOR', $KUNJUNGAN)
+            ->value('NOPEN');
+
+        if (!$nopen) {
+            return response()->json([
+                'message' => 'Kunjungan tidak ditemukan.',
+            ], 404);
+        }
+
+        $updated = DB::table('medicalrecord.prosedur')
+            ->where('NOPEN', $nopen)
+            ->where('ID', $ID)
+            ->where('STATUS', 1)
+            ->update([
+                'STATUS' => 0,
+            ]);
+
+        if (!$updated) {
+            return response()->json([
+                'message' => 'Data tindakan tidak ditemukan atau sudah dihapus.',
+            ], 404);
+        }
+
+        return response()->json([
+            'message' => 'Data tindakan berhasil dihapus.',
+        ], 200);
     }
 
     public function getRiwayatObstetri($kunjungan)

@@ -13,6 +13,7 @@ class CropExistingEmployeeSignatures extends Command
      * php artisan signature:crop-existing
      *
      * Eksekusi:
+     * php artisan signature:crop-existing 112026 --apply
      * php artisan signature:crop-existing --apply
      */
     protected $signature = 'signature:crop-existing
@@ -65,6 +66,12 @@ class CropExistingEmployeeSignatures extends Command
             $this->warn('MODE SIMULASI: file tidak akan diubah.');
             $this->info('Jalankan dengan --apply untuk menerapkan crop.');
         }
+
+        // Aktifkan exception agar kegagalan filesystem
+        // menampilkan penyebab sebenarnya.
+        config([
+            'filesystems.disks.public.throw' => true,
+        ]);
 
         $disk = Storage::disk('public');
 
@@ -190,9 +197,15 @@ class CropExistingEmployeeSignatures extends Command
                             $total['cropped']++;
 
                         } catch (\Throwable $e) {
+                            $message = $e->getMessage();
+
+                            if ($e->getPrevious()) {
+                                $message .= ' | Previous: '
+                                    . $e->getPrevious()->getMessage();
+                            }
+
                             $this->error(
-                                "[GAGAL] [{$label}] {$path}: "
-                                . $e->getMessage()
+                                "[GAGAL] [{$label}] {$path}: {$message}"
                             );
 
                             $total['failed']++;

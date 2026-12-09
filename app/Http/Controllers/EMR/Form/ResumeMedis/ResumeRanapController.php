@@ -8,6 +8,7 @@ use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use chillerlan\QRCode\Output\QRGdImagePNG;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
@@ -71,6 +72,30 @@ class ResumeRanapController extends Controller
         'layanan_lanjutan',
         'edukasi',
     ];
+
+    /*
+    |--------------------------------------------------------------------------
+    | CEK STATUS FINAL RESUME
+    |--------------------------------------------------------------------------
+    */
+    private function pastikanResumeBelumFinal($kunjungan): void
+    {
+        $resume = DB::table(self::TABLE)
+            ->where('kunjungan', $kunjungan)
+            ->where('status', 1)
+            ->orderByDesc('id')
+            ->first();
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Resume Medis sudah difinalisasi. Batalkan finalisasi terlebih dahulu.',
+        ], 423);
+        // abort_if(
+        //     $resume && (int) $resume->final === 1,
+        //     423,
+        //     'Resume Medis sudah difinalisasi. Silakan lakukan Batal Final terlebih dahulu.'
+        // );
+    }
 
     /**
      * ==========================================================
@@ -341,6 +366,68 @@ class ResumeRanapController extends Controller
         ]);
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | DIAGNOSA ICD-10 - RESUME RANAP
+    |--------------------------------------------------------------------------
+    */
+    public function getDiagnosisResume($kunjungan)
+    {
+        $addOn = app(AddOnPengkajianController::class);
+
+        return $addOn->getDiagnosis($kunjungan);
+    }
+
+    public function simpanDiagnosisResume(Request $request, $kunjungan)
+    {
+        $this->pastikanResumeBelumFinal($kunjungan);
+
+        $addOn = app(AddOnPengkajianController::class);
+
+        return $addOn->simpanDiagnosis($request, $kunjungan);
+    }
+
+    public function hapusDiagnosisResume($kunjungan, $id)
+    {
+        $this->pastikanResumeBelumFinal($kunjungan);
+
+        $addOn = app(AddOnPengkajianController::class);
+
+        return $addOn->hapusDiagnosis($kunjungan, $id);
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | TINDAKAN ICD-9-CM - RESUME RANAP
+    |--------------------------------------------------------------------------
+    */
+    public function getProsedurResume($kunjungan)
+    {
+        $addOn = app(AddOnPengkajianController::class);
+
+        return $addOn->getProsedur($kunjungan);
+    }
+
+    public function simpanProsedurResume(Request $request, $kunjungan)
+    {
+        $this->pastikanResumeBelumFinal($kunjungan);
+
+        $addOn = app(AddOnPengkajianController::class);
+
+        return $addOn->simpanProsedur($request, $kunjungan);
+    }
+
+    public function hapusProsedurResume($kunjungan, $id)
+    {
+        $this->pastikanResumeBelumFinal($kunjungan);
+
+        $addOn = app(AddOnPengkajianController::class);
+
+        return $addOn->hapusProsedur($kunjungan, $id);
+    }
+
+    // GET RESUME RAWAT INAP
     public function getData(Request $request, $kunjungan)
     {
         try {
@@ -2159,6 +2246,92 @@ class ResumeRanapController extends Controller
         foreach (self::FIELDS as $field) {
             $payload[$field] = $validated[$field] ?? null;
         }
+
+        /*
+        |--------------------------------------------------------------------------
+        | AMBIL DIAGNOSA DAN TINDAKAN DARI ADDON PENGKAJIAN
+        |--------------------------------------------------------------------------
+        */
+
+        $addOn = app(AddOnPengkajianController::class);
+
+        // Ambil data ICD-10
+        $responseDiagnosis = $addOn->getDiagnosis($kunjungan);
+        $diagnosisRows = $responseDiagnosis->getData(true);
+
+        // Ambil data ICD-9-CM
+        $responseProsedur = $addOn->getProsedur($kunjungan);
+        $prosedurRows = $responseProsedur->getData(true);
+
+        // Pastikan hasil berupa array
+        $diagnosisRows = is_array($diagnosisRows) ? $diagnosisRows : [];
+        $prosedurRows = is_array($prosedurRows) ? $prosedurRows : [];
+
+        // Pisahkan diagnosis utama dan sekunder
+        $diagnosisUtama = [];
+        $diagnosisSekunder = [];
+        $diagnosisSemua = [];
+
+        foreach ($diagnosisRows as $row) {
+            $nama = trim(
+                $row['DIAGNOSA']
+                ?? $row['NAMA_DIAGNOSA']
+                ?? ''
+            );
+
+            $kode = trim($row['KODE_DIAGNOSA'] ?? '');
+
+            if ($nama === '') {
+                continue;
+            }
+
+            $teks = $kode !== ''
+                ? "{$kode} - {$nama}"
+                : $nama;
+
+            $diagnosisSemua[] = $teks;
+
+            if (($row['UTAMA'] ?? '') === 'UTAMA') {
+                $diagnosisUtama[] = $teks;
+            } else {
+                $diagnosisSekunder[] = $teks;
+            }
+        }
+
+        // Susun daftar tindakan
+        $daftarProsedur = [];
+
+        foreach ($prosedurRows as $row) {
+            $nama = trim(
+                $row['TINDAKAN']
+                ?? $row['NAMA_TINDAKAN']
+                ?? ''
+            );
+
+            $kode = trim($row['KODE_TINDAKAN'] ?? '');
+
+            if ($nama === '') {
+                continue;
+            }
+
+            $daftarProsedur[] = $kode !== ''
+                ? "{$kode} - {$nama}"
+                : $nama;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | ISI FIELD LAMA UNTUK KOMPATIBILITAS TEMPLATE DOCX
+        |--------------------------------------------------------------------------
+        */
+
+        $payload['diagnosa_utama'] = implode("\n", $diagnosisUtama);
+        $payload['diagnosa_sekunder'] = implode("\n", $diagnosisSekunder);
+        $payload['diagnosa_dokter_icd10'] = implode("\n", $diagnosisSemua);
+
+        // Kedua field tindakan lama tetap disediakan untuk placeholder DOCX.
+        $payload['diagnosa_perawat'] = implode("\n", $daftarProsedur);
+        $payload['diagnosa_dokter_icd9'] = implode("\n", $daftarProsedur);
 
         try {
 

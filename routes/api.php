@@ -282,10 +282,14 @@ Route::prefix('v2')->middleware(['web','auth'])->group(function () { // SIRMED v
                     // RADIOLOGI
                     Route::get('emr/pengkajian/rad/{kunjungan}', [AddOnPengkajianController::class, 'getRiwayatRad']);
                     Route::get('emr/pengkajian/radiologi/{kunjungan}', [AddOnPengkajianController::class, 'getRiwayatRadiologi']);
-                    // DIAGNOSIS
+                    // DIAGNOSIS ICD 10
                     Route::get('emr/pengkajian/diagnosis/{kunjungan}', [AddOnPengkajianController::class, 'getDiagnosis']);
                     Route::post('emr/pengkajian/diagnosis/{kunjungan}/simpan', [AddOnPengkajianController::class, 'simpanDiagnosis']);
                     Route::delete('emr/pengkajian/diagnosis/{kunjungan}/hapus/{id}', [AddOnPengkajianController::class, 'hapusDiagnosis']);
+                    // DIAGNOSIS ICD 9 TINDAKAN / PROSEDUR
+                    Route::get('emr/pengkajian/prosedur/{kunjungan}', [AddOnPengkajianController::class, 'getProsedur']);
+                    Route::post('emr/pengkajian/prosedur/{kunjungan}/simpan', [AddOnPengkajianController::class, 'simpanProsedur']);
+                    Route::delete('emr/pengkajian/prosedur/{kunjungan}/hapus/{id}', [AddOnPengkajianController::class, 'hapusProsedur']);
                 // RIWAYAT OBSTETRI
                     Route::get('emr/pengkajian/riwayat_obstetri/{kunjungan}',[AddOnPengkajianController::class, 'getRiwayatObstetri']);
                     Route::post('emr/pengkajian/riwayat_obstetri/{kunjungan}/simpan',[AddOnPengkajianController::class, 'simpanRiwayatObstetri']);
