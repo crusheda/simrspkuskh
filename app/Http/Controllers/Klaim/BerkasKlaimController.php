@@ -1581,8 +1581,9 @@ class BerkasKlaimController extends Controller
                     $doctorId,
                     $doctorNip,
                     $doctorName,
-                    bool $allowAnyVisitSignature = false
-                ) use ($isKhusus) {
+                    bool $allowAnyVisitSignature = false,
+                    bool $isKhususVisit = false
+                ) {
 
                     /*
                     |--------------------------------------------------------------------------
@@ -1591,7 +1592,7 @@ class BerkasKlaimController extends Controller
                     | Jika isKhusus = true, tanda tangan hanya diambil dari profil pegawai.
                     | Tidak mengambil tanda tangan dari tabel tanda_tangan.
                     */
-                    if ($isKhusus) {
+                    if ($isKhususVisit) {
 
                         if (empty($doctorNip)) {
                             return null;
@@ -1791,7 +1792,8 @@ class BerkasKlaimController extends Controller
                     $resume->DPJP,
                     $resume->NIPDOKTER,
                     $resume->NAMADOKTER,
-                    false
+                    false,
+                    $isKhusus
                 );
 
                 // print_r($signatureMain);
@@ -2487,7 +2489,7 @@ class BerkasKlaimController extends Controller
                     }
 
                     if ($signaturePath && is_file($signaturePath)) {
-                        self::setImgWord($templateProcessor, 'TTD_DOKTER', $signaturePath, 80);
+                        self::setImgWord($templateProcessor, 'TTD_DOKTER', $signaturePath, 70);
                     } else {
                         throw new \RuntimeException('File tanda tangan dokter tidak tersedia untuk template Resume Medis.');
                     }
@@ -2788,6 +2790,7 @@ class BerkasKlaimController extends Controller
                     $visits = collect([[
                         'KUNJUNGAN' => $resume->NOMOR,
                         'DPJP' => $resume->DPJP,
+                        'RUANGAN' => $resume->RUANGAN,
                         'NIPDOKTER' => $resume->NIPDOKTER,
                         'NAMADOKTER' => $resume->NAMADOKTER,
                         'IS_MAIN' => true,
@@ -2809,6 +2812,7 @@ class BerkasKlaimController extends Controller
                         ->map(fn ($item) => [
                             'KUNJUNGAN' => $item->KUNJUNGAN,
                             'DPJP' => $item->DPJP,
+                            'RUANGAN' => $item->RUANGAN,
                             'NIPDOKTER' => $item->NIPDOKTER,
                             'NAMADOKTER' => $item->NAMADOKTER,
                             'IS_MAIN' => false,
@@ -2824,12 +2828,28 @@ class BerkasKlaimController extends Controller
                         $doctorId = $visit['DPJP'] ?? null;
                         $doctorNip = $visit['NIPDOKTER'] ?? null;
                         $doctorName = $visit['NAMADOKTER'] ?? $resume->NAMADOKTER;
+                        $visitRuangan = (string) ($visit['RUANGAN'] ?? '');
                         $isMainVisit = (bool) ($visit['IS_MAIN'] ?? false);
 
-                        $signaturePath = $isMainVisit
-                            ? $signatureMain
-                            : $getSignature($visitNumber, $doctorId, $doctorNip, $doctorName, true);
+                        $isKhususVisit = false;
 
+                        foreach ($ruanganKhusus as $kodeRuangan) {
+                            if (str_starts_with($visitRuangan, $kodeRuangan)) {
+                                $isKhususVisit = true;
+                                break;
+                            }
+                        }
+
+                        $signaturePath = $isMainVisit
+                                        ? $signatureMain
+                                        : $getSignature(
+                                            $visitNumber,
+                                            $doctorId,
+                                            $doctorNip,
+                                            $doctorName,
+                                            true,
+                                            $isKhususVisit
+                                        );
 
                         // print_r($signaturePath);
                         if (!$signaturePath) {
