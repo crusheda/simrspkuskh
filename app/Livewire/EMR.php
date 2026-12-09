@@ -435,6 +435,9 @@ class EMR extends Component
                 $formPengkajian = [
                     'pengkajian-ranap-obsgyn',
                 ];
+                if ($umurHari !== null && $umurHari <= 28) {
+                    $formPengkajian[] = 'pengkajian-ranap-neonatus';
+                }
             } elseif (
                 in_array($idRuangan, ['102030203', '102030204'], true) ||
                 ($umurHari !== null && $umurHari <= 28)
