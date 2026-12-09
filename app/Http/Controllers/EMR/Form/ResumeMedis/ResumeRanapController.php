@@ -3337,14 +3337,15 @@ class ResumeRanapController extends Controller
                     $targetHeight = $targetWidth
                         * ($imageInfo[1] / $imageInfo[0]);
 
-                    $templateProcessor->setImageValue(
-                        'TTD_PASIEN',
-                        [
-                            'path'   => $imagePath,
-                            'width'  => $targetWidth,
-                            'height' => $targetHeight,
-                        ]
-                    );
+                    self::setImgWord($templateProcessor, 'TTD_PASIEN', $imagePath, 50);
+                    // $templateProcessor->setImageValue(
+                    //     'TTD_PASIEN',
+                    //     [
+                    //         'path'   => $imagePath,
+                    //         'width'  => $targetWidth,
+                    //         'height' => $targetHeight,
+                    //     ]
+                    // );
 
                 } else {
                     $templateProcessor->setValue('TTD_PASIEN', '');

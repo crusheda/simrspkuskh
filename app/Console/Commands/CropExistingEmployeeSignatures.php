@@ -15,6 +15,7 @@ class CropExistingEmployeeSignatures extends Command
      * Eksekusi:
      * php artisan signature:crop-existing 112026 --apply
      * php artisan signature:crop-existing --apply
+     * sudo -u www-data php artisan signature:crop-existing 062026 --apply      (SEBAGAI ROOT USER)
      */
     protected $signature = 'signature:crop-existing
                         {periode? : Periode data dengan format MMYYYY, contoh 112026}

@@ -1583,15 +1583,59 @@ class BerkasKlaimController extends Controller
                     $doctorName,
                     bool $allowAnyVisitSignature = false
                 ) use ($isKhusus) {
-                    // Untuk kunjungan utama, sama seperti compileResumeRj:
-                    // tanda tangan langsung dipakai jika tersimpan pada folder signatures/pegawai.
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | RUANGAN KHUSUS
+                    |--------------------------------------------------------------------------
+                    | Jika isKhusus = true, tanda tangan hanya diambil dari profil pegawai.
+                    | Tidak mengambil tanda tangan dari tabel tanda_tangan.
+                    */
+                    if ($isKhusus) {
+
+                        if (empty($doctorNip)) {
+                            return null;
+                        }
+
+                        $ttdPegawai = DB::table('simrspku_klaim.tanda_tangan_pegawai AS ttp')
+                            ->where('ttp.nip', $doctorNip)
+                            ->where('ttp.status', 1)
+                            ->whereNull('ttp.deleted_at')
+                            ->inRandomOrder()
+                            ->first();
+
+                        if ($ttdPegawai && !empty($ttdPegawai->signature_path)) {
+
+                            $candidate = storage_path(
+                                'app/public/' . $ttdPegawai->signature_path
+                            );
+
+                            if (is_file($candidate)) {
+                                return $candidate;
+                            }
+                        }
+
+                        // Ruangan khusus tidak memiliki fallback ke tabel tanda_tangan.
+                        return null;
+                    }
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 1. PRIORITAS: TANDA TANGAN DOKTER PADA KUNJUNGAN
+                    |--------------------------------------------------------------------------
+                    |
+                    | Hanya gunakan tanda tangan dokter dari folder signatures/pegawai.
+                    | Jangan sampai tanda tangan pasien ikut terambil.
+                    |
+                    */
                     $ttdKunjungan = DB::table('simrspku_klaim.tanda_tangan AS ttd')
                         ->where('ttd.kunjungan', $visitNumber)
+                        ->where('ttd.signature_path', 'LIKE', 'signatures/pegawai/%')
                         ->whereNull('ttd.deleted_at')
-                        ->orderBy('ttd.id', 'desc')
+                        ->orderByDesc('ttd.id')
                         ->first();
 
-                    if ($ttdKunjungan) {
+                    if ($ttdKunjungan && !empty($ttdKunjungan->signature_path)) {
                         $signaturePath = (string) ($ttdKunjungan->signature_path ?? '');
 
                         // $bolehDipakai = $allowAnyVisitSignature || Str::startsWith($signaturePath, 'signatures'); // signatures/pegawai
@@ -1609,31 +1653,31 @@ class BerkasKlaimController extends Controller
                         }
                     }
 
-                    // Fallback tanda tangan berdasarkan user/pegawai DPJP.
-                    $userId = DB::table('master.dokter AS dr')
-                        ->leftJoin('aplikasi.pengguna AS pe', 'pe.NIP', '=', 'dr.NIP')
-                        ->where('dr.ID', $doctorId)
-                        ->where('dr.STATUS', 1)
-                        ->value('pe.ID');
-
-                    if ($isKhusus) {
-                        $ttdPegawai = DB::table('simrspku_klaim.tanda_tangan_pegawai AS ttp')
-                            ->where('ttp.nip', $doctorNip)
-                            ->where('ttp.status', 1)
-                            ->inRandomOrder()
-                            ->first();
-                    } else {
-                        $ttdPegawai = $userId
-                            ? DB::table('simrspku_klaim.tanda_tangan AS ttd')
-                                ->where('ttd.user', $userId)
-                                ->whereNull('ttd.deleted_at')
-                                ->orderBy('ttd.id', 'desc')
-                                ->first()
-                            : null;
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 2. FALLBACK: TANDA TANGAN PROFIL DOKTER
+                    |--------------------------------------------------------------------------
+                    |
+                    | Sama seperti ResumeRanapController:
+                    | cari berdasarkan NIP dokter pada tanda_tangan_pegawai.
+                    |
+                    */
+                    if (empty($doctorNip)) {
+                        return null;
                     }
 
+                    $ttdPegawai = DB::table('simrspku_klaim.tanda_tangan_pegawai AS ttp')
+                        ->where('ttp.nip', $doctorNip)
+                        ->where('ttp.status', 1)
+                        ->whereNull('ttp.deleted_at')
+                        ->inRandomOrder()
+                        ->first();
+
                     if ($ttdPegawai && !empty($ttdPegawai->signature_path)) {
-                        $candidate = storage_path('app/public/' . $ttdPegawai->signature_path);
+                        $candidate = storage_path(
+                            'app/public/' . $ttdPegawai->signature_path
+                        );
+
                         if (is_file($candidate)) {
                             return $candidate;
                         }
@@ -2443,7 +2487,7 @@ class BerkasKlaimController extends Controller
                     }
 
                     if ($signaturePath && is_file($signaturePath)) {
-                        self::setImgWord($templateProcessor, 'TTD_DOKTER', $signaturePath, 125);
+                        self::setImgWord($templateProcessor, 'TTD_DOKTER', $signaturePath, 80);
                     } else {
                         throw new \RuntimeException('File tanda tangan dokter tidak tersedia untuk template Resume Medis.');
                     }
