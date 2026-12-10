@@ -50,6 +50,7 @@ use App\Http\Controllers\EMR\ApiNewRehabMedikController;
 use App\Http\Controllers\EMR\ApiMatriksController;
 use App\Http\Controllers\EMR\ApiKonsulController;
 use App\Http\Controllers\EMR\ApiUploadController;
+use App\Http\Controllers\Klaim\SmartClaimAIController;
 use App\Http\Controllers\Klaim\Smart\SmartKlaimController;
 use App\Http\Controllers\Klaim\Smart\ApiSmartKlaimController;
 use App\Http\Controllers\Klaim\BerkasKlaimController;
@@ -748,6 +749,8 @@ Route::group(['middleware' => ['web', 'auth']], function() {
             Route::post('klaim/farmasi/submit', [ApiSmartKlaimController::class, 'submitFarmasi'])->name('api.klaim.farmasi.submit');
             Route::get('klaim/farmasi/{tahun}/{bulan}/{kunjungan}/pdf', [ApiSmartKlaimController::class, 'showKlaimFarmasi'])->name('api.klaim.farmasi.showKlaim');
             Route::delete('klaim/farmasi/{kunjungan}/hapus', [ApiSmartKlaimController::class, 'hapusKlaimFarmasi'])->name('api.klaim.farmasi.hapusKlaim');
+
+            Route::post('klaim/ai/analyze', [SmartClaimAIController::class, 'analyze'])->middleware('throttle:5,1')->name('api.klaim.ai.analyze');
 
     // LOG
         // BERKAS
