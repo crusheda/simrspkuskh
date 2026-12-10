@@ -278,130 +278,130 @@ class FinalisasiController extends Controller
             // KHUSUS PENGKAJIAN RAWAT INAP
             if (str_starts_with($form, 'pengkajian-ranap-')) {
 
-                // KHUSUS PENGKAJIAN RAWAT INAP
-                if (
-                    str_starts_with($form, 'pengkajian-ranap-') &&
-                    in_array($form, [
-                        'pengkajian-ranap-dewasa',
-                        'pengkajian-ranap-anak',
-                    ], true)
-                ) {
-                    $fisikDokter = DB::table('medicalrecord.sirmed_pemeriksaan_fisik_dokter')
-                        ->where('KUNJUNGAN', $kunjungan)
-                        ->where('STATUS', 1)
-                        ->first();
+                // // KHUSUS PENGKAJIAN RAWAT INAP
+                // if (
+                //     str_starts_with($form, 'pengkajian-ranap-') &&
+                //     in_array($form, [
+                //         'pengkajian-ranap-dewasa',
+                //         'pengkajian-ranap-anak',
+                //     ], true)
+                // ) {
+                //     $fisikDokter = DB::table('medicalrecord.sirmed_pemeriksaan_fisik_dokter')
+                //         ->where('KUNJUNGAN', $kunjungan)
+                //         ->where('STATUS', 1)
+                //         ->first();
 
-                    $labelPemeriksaan = [
-                        'kepala'  => 'Kepala',
-                        'mata'    => 'Mata',
-                        'tht'     => 'THT',
-                        'leher'   => 'Leher',
-                        'mulut'   => 'Mulut',
-                        'jantung' => 'Jantung',
-                        'thorax'  => 'Thorax',
-                        'abdomen' => 'Abdomen',
-                        'kulit'   => 'Kulit',
-                        'tulang'  => 'Tulang',
-                        'saraf'   => 'Saraf',
-                        'gar'     => 'Genitalia, Anus, dan Rektum',
-                    ];
+                //     $labelPemeriksaan = [
+                //         'kepala'  => 'Kepala',
+                //         'mata'    => 'Mata',
+                //         'tht'     => 'THT',
+                //         'leher'   => 'Leher',
+                //         'mulut'   => 'Mulut',
+                //         'jantung' => 'Jantung',
+                //         'thorax'  => 'Thorax',
+                //         'abdomen' => 'Abdomen',
+                //         'kulit'   => 'Kulit',
+                //         'tulang'  => 'Tulang',
+                //         'saraf'   => 'Saraf',
+                //         'gar'     => 'Genitalia, Anus, dan Rektum',
+                //     ];
 
-                    $deskripsi = ['Pemeriksaan Fisik Dokter'];
+                //     $deskripsi = ['Pemeriksaan Fisik Dokter'];
 
-                    foreach ($labelPemeriksaan as $field => $label) {
-                        $kolom = strtoupper($field);
+                //     foreach ($labelPemeriksaan as $field => $label) {
+                //         $kolom = strtoupper($field);
 
-                        // Jika baris atau nilainya kosong, anggap Normal.
-                        $nilai = $fisikDokter->{'PF_' . $kolom} ?? '1';
-                        $normal = (string) $nilai !== '0';
+                //         // Jika baris atau nilainya kosong, anggap Normal.
+                //         $nilai = $fisikDokter->{'PF_' . $kolom} ?? '1';
+                //         $normal = (string) $nilai !== '0';
 
-                        $baris = $label . ': ' . ($normal ? 'Normal' : 'Tidak Normal');
+                //         $baris = $label . ': ' . ($normal ? 'Normal' : 'Tidak Normal');
 
-                        $detail = trim((string) (
-                            $fisikDokter->{'PF_' . $kolom . '_DETAIL'} ?? ''
-                        ));
+                //         $detail = trim((string) (
+                //             $fisikDokter->{'PF_' . $kolom . '_DETAIL'} ?? ''
+                //         ));
 
-                        if ($detail !== '') {
-                            $baris .= ' — ' . $detail;
-                        }
+                //         if ($detail !== '') {
+                //             $baris .= ' — ' . $detail;
+                //         }
 
-                        $deskripsi[] = $baris;
-                    }
+                //         $deskripsi[] = $baris;
+                //     }
 
-                    $keterangan = trim((string) ($fisikDokter->KETERANGAN ?? ''));
+                //     $keterangan = trim((string) ($fisikDokter->KETERANGAN ?? ''));
 
-                    if ($keterangan !== '') {
-                        $deskripsi[] = 'Keterangan Lainnya: ' . $keterangan;
-                    }
+                //     if ($keterangan !== '') {
+                //         $deskripsi[] = 'Keterangan Lainnya: ' . $keterangan;
+                //     }
 
-                    $nomorPendaftaran = DB::table('pendaftaran.kunjungan')
-                        ->where('NOMOR', $kunjungan)
-                        ->value('NOPEN');
+                //     $nomorPendaftaran = DB::table('pendaftaran.kunjungan')
+                //         ->where('NOMOR', $kunjungan)
+                //         ->value('NOPEN');
 
-                    DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
-                        [
-                            'KUNJUNGAN' => $kunjungan,
-                            'PENDAFTARAN' => $nomorPendaftaran,
-                        ],
-                        [
-                            'DESKRIPSI' => implode('<br>', $deskripsi),
-                            'OLEH' => auth()->id(),
-                            'STATUS' => 1,
-                        ]
-                    );
-                }
+                //     DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
+                //         [
+                //             'KUNJUNGAN' => $kunjungan,
+                //             'PENDAFTARAN' => $nomorPendaftaran,
+                //         ],
+                //         [
+                //             'DESKRIPSI' => implode('<br>', $deskripsi),
+                //             'OLEH' => auth()->id(),
+                //             'STATUS' => 1,
+                //         ]
+                //     );
+                // }
 
-                // KHUSUS PENGKAJIAN RAWAT INAP
-                if (
-                    str_starts_with($form, 'pengkajian-ranap-') &&
-                    $form === 'pengkajian-ranap-obsgyn'
-                ) {
-                    $kunjunganObsgyn = $request->NOKUNJ ?? $kunjungan;
+                // // KHUSUS PENGKAJIAN RAWAT INAP
+                // if (
+                //     str_starts_with($form, 'pengkajian-ranap-') &&
+                //     $form === 'pengkajian-ranap-obsgyn'
+                // ) {
+                //     $kunjunganObsgyn = $request->NOKUNJ ?? $kunjungan;
 
-                    $pemeriksaanObsgyn = DB::table('medicalrecord.sirmed_pemeriksaan_obsgyn')
-                        ->where('KUNJUNGAN', $kunjunganObsgyn)
-                        ->where('STATUS', 1)
-                        ->first();
+                //     $pemeriksaanObsgyn = DB::table('medicalrecord.sirmed_pemeriksaan_obsgyn')
+                //         ->where('KUNJUNGAN', $kunjunganObsgyn)
+                //         ->where('STATUS', 1)
+                //         ->first();
 
-                    $deskripsi = [];
+                //     $deskripsi = [];
 
-                    if (!empty($pemeriksaanObsgyn?->FISIK)) {
-                        $deskripsi[] = 'Pemeriksaan Fisik: ' . $pemeriksaanObsgyn->FISIK;
-                    } else {
-                        $deskripsi[] = 'Pemeriksaan Fisik: -';
-                    }
+                //     if (!empty($pemeriksaanObsgyn?->FISIK)) {
+                //         $deskripsi[] = 'Pemeriksaan Fisik: ' . $pemeriksaanObsgyn->FISIK;
+                //     } else {
+                //         $deskripsi[] = 'Pemeriksaan Fisik: -';
+                //     }
 
-                    if (!empty($pemeriksaanObsgyn?->OBSTETRI)) {
-                        $deskripsi[] = 'Pemeriksaan Obstetri: ' . $pemeriksaanObsgyn->OBSTETRI;
-                    } else {
-                        $deskripsi[] = 'Pemeriksaan Obstetri: -';
-                    }
+                //     if (!empty($pemeriksaanObsgyn?->OBSTETRI)) {
+                //         $deskripsi[] = 'Pemeriksaan Obstetri: ' . $pemeriksaanObsgyn->OBSTETRI;
+                //     } else {
+                //         $deskripsi[] = 'Pemeriksaan Obstetri: -';
+                //     }
 
-                    if (!empty($pemeriksaanObsgyn?->GYNEKOLOGI)) {
-                        $deskripsi[] = 'Pemeriksaan Gynekologi: ' . $pemeriksaanObsgyn->GYNEKOLOGI;
-                    } else {
-                        $deskripsi[] = 'Pemeriksaan Gynekologi: -';
-                    }
+                //     if (!empty($pemeriksaanObsgyn?->GYNEKOLOGI)) {
+                //         $deskripsi[] = 'Pemeriksaan Gynekologi: ' . $pemeriksaanObsgyn->GYNEKOLOGI;
+                //     } else {
+                //         $deskripsi[] = 'Pemeriksaan Gynekologi: -';
+                //     }
 
-                    if (!empty($deskripsi)) {
-                        $nomorPendaftaran = $pemeriksaanObsgyn->PENDAFTARAN
-                            ?? DB::table('pendaftaran.kunjungan')
-                                ->where('NOMOR', $kunjunganObsgyn)
-                                ->value('NOPEN');
+                //     if (!empty($deskripsi)) {
+                //         $nomorPendaftaran = $pemeriksaanObsgyn->PENDAFTARAN
+                //             ?? DB::table('pendaftaran.kunjungan')
+                //                 ->where('NOMOR', $kunjunganObsgyn)
+                //                 ->value('NOPEN');
 
-                        DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
-                            [
-                                'KUNJUNGAN' => $kunjunganObsgyn,
-                                'PENDAFTARAN' => $nomorPendaftaran,
-                            ],
-                            [
-                                'DESKRIPSI' => implode('<br>', $deskripsi),
-                                'OLEH' => auth()->id(),
-                                'STATUS' => 1,
-                            ]
-                        );
-                    }
-                }
+                //         DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
+                //             [
+                //                 'KUNJUNGAN' => $kunjunganObsgyn,
+                //                 'PENDAFTARAN' => $nomorPendaftaran,
+                //             ],
+                //             [
+                //                 'DESKRIPSI' => implode('<br>', $deskripsi),
+                //                 'OLEH' => auth()->id(),
+                //                 'STATUS' => 1,
+                //             ]
+                //         );
+                //     }
+                // }
 
                 // Hanya berlaku untuk sub DOKTER
                 if ($sub === 'DOKTER') {
@@ -1202,46 +1202,85 @@ class FinalisasiController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $anamnesisDiperoleh = DB::table('medicalrecord.anamnesis_diperoleh')
+        // $anamnesisDiperoleh = DB::table('medicalrecord.anamnesis_diperoleh')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'AUTOANAMNESIS',
+        //         'ALLOANAMNESIS',
+        //         'DARI',
+        //     ]);
+
+        // $keluhanUtama = DB::table('medicalrecord.keluhan_utama')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'DESKRIPSI',
+        //     ]);
+
+        // $anamnesis = DB::table('medicalrecord.anamnesis')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->first([
+        //         'DESKRIPSI',
+        //     ]);
+
+        // $rpp = DB::table('medicalrecord.rpp')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'DESKRIPSI',
+        //     ]);
+
+        // $rpk = DB::table('medicalrecord.riwayat_penyakit_keluarga')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'HIPERTENSI',
+        //         'DIABETES_MELITUS',
+        //         'PENYAKIT_JANTUNG',
+        //         'ASMA',
+        //         'LAINNYA',
+        //     ]);
+
+        // $statusReproduksi = DB::table('medicalrecord.sirmed_status_reproduksi')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'RIWAYAT_TUMBUH_KEMBANG',
+        //         'RIWAYAT_KELAHIRAN',
+        //         'USIA_KEHAMILAN',
+        //         'PERSALINAN',
+        //         'PERSALINAN_LAINNYA',
+        //     ]);
+
+        // $tumbuhKembang = DB::table('medicalrecord.riwayat_tumbuh_kembang')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'IMUNISASI',
+        //         'IMUNISASI_LAIN',
+        //     ]);
+
+        // ANAMNSESA SIRMED
+        $anamnesis = DB::table('medicalrecord.sirmed_anamnesa')
             ->where('KUNJUNGAN', $kunjungan)
             ->where('STATUS', 1)
             ->first([
                 'AUTOANAMNESIS',
                 'ALLOANAMNESIS',
                 'DARI',
-            ]);
-
-        $keluhanUtama = DB::table('medicalrecord.keluhan_utama')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->first([
-                'DESKRIPSI',
-            ]);
-
-        $anamnesis = DB::table('medicalrecord.anamnesis')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->first([
-                'DESKRIPSI',
-            ]);
-
-        $rpp = DB::table('medicalrecord.rpp')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->first([
-                'DESKRIPSI',
-            ]);
-
-        $rpk = DB::table('medicalrecord.riwayat_penyakit_keluarga')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->first([
-                'HIPERTENSI',
-                'DIABETES_MELITUS',
-                'PENYAKIT_JANTUNG',
-                'ASMA',
-                'LAINNYA',
+                'KELUHAN_UTAMA',
+                'RPS',
+                'RPD',
+                'RPK_HIPERTENSI',
+                'RPK_DIABETES_MELITUS',
+                'RPK_PENYAKIT_JANTUNG',
+                'RPK_ASMA',
+                'RPK_LAINNYA',
+                'IMUNISASI',
+                'IMUNISASI_LAIN',
             ]);
 
         $statusReproduksi = DB::table('medicalrecord.sirmed_status_reproduksi')
@@ -1254,16 +1293,15 @@ class FinalisasiController extends Controller
                 'PERSALINAN',
                 'PERSALINAN_LAINNYA',
             ]);
-
-        $tumbuhKembang = DB::table('medicalrecord.riwayat_tumbuh_kembang')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->first([
-                'IMUNISASI',
-                'IMUNISASI_LAIN',
-            ]);
-
         $s = [];
+
+        if ($anamnesis) {
+            $value = $this->soapValue($anamnesis->RPS);
+
+            if ($value) {
+                $s[] = $value;
+            }
+        }
 
         // if ($anamnesisDiperoleh) {
 
@@ -1288,14 +1326,14 @@ class FinalisasiController extends Controller
         //     }
         // }
 
-        if ($anamnesis) {
-            $value = $this->soapValue($anamnesis->DESKRIPSI);
+        // if ($anamnesis) {
+        //     $value = $this->soapValue($anamnesis->DESKRIPSI);
 
-            if ($value) {
-                // $s[] = 'Riwayat Penyakit Sekarang: ' . $value;
-                $s[] = $value;
-            }
-        }
+        //     if ($value) {
+        //         // $s[] = 'Riwayat Penyakit Sekarang: ' . $value;
+        //         $s[] = $value;
+        //     }
+        // }
 
         // if ($rpp) {
         //     $value = $this->soapValue($rpp->DESKRIPSI);

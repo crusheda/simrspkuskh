@@ -491,6 +491,9 @@ Route::prefix('v2')->middleware(['web','auth'])->group(function () { // SIRMED v
                     // ANAMNESIS
                         Route::get('emr/pengkajian/ri/anamnesis/{kunjungan}', [AddOnPengkajianController::class, 'getAnamnesisRI']);
                         Route::post('emr/pengkajian/ri/anamnesis/{kunjungan}/simpan', [AddOnPengkajianController::class, 'simpanAnamnesisRI']);
+                    // ANAMNESIS SIRMED
+                        Route::get('emr/pengkajian/ri/anamnesis_sirmed/{kunjungan}',[AddOnPengkajianController::class, 'getAnamnesisSirmed']);
+                        Route::post('emr/pengkajian/ri/anamnesis_sirmed/{kunjungan}/simpan',[AddOnPengkajianController::class, 'simpanAnamnesisSirmed']);
                     // ANAMNESIS KHUSUS PERAWAT
                         Route::get('emr/pengkajian/ri/anam_prwt/{kunjungan}', [AddOnPengkajianController::class, 'getAnamnesisPerawat']);
                         Route::post('emr/pengkajian/ri/anam_prwt/{kunjungan}/simpan', [AddOnPengkajianController::class, 'simpanAnamnesisPerawat']);
