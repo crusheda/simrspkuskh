@@ -977,7 +977,14 @@
 
         </div>
 
-        <div class="col-md-12 mb-3">
+        <div class="col-md-12 mb-2">
+            <div class="form-group">
+                <h6>Indikasi Rawat Inap</h6>
+                <small>Nb. Pengisian Indikasi Rawat Inap dipindahkan ke bagian Tindak Lanjut / Perencanaan Rawat Inap di dalam pilihan <b>MRS</b> (Scroll Ke Bawah)</small><br>
+                <small><i class="fs-10">Pesan Sistem otomatis akan hilang Januari 2027</i></small>
+            </div>
+        </div>
+        {{-- <div class="col-md-12 mb-3">
             <div class="form-group">
                 <h6>Indikasi Rawat Inap</h6>
 
@@ -996,6 +1003,7 @@
                             name="ats_alasan[]"
                             id="ats_alasan_{{ $kode }}"
                             value="{{ $kode }}"
+                            disabled
                         >
                         <label
                             class="form-check-label"
@@ -1006,7 +1014,7 @@
                     </div>
                 @endforeach
             </div>
-        </div>
+        </div> --}}
 
     </div>
 
@@ -1218,13 +1226,13 @@
                 // Prioritas mengikuti urutan kategori di atas.
                 // ==================================================
 
-                const alasanTersimpan = Array.isArray(triage.KRITERIA_TAMBAHAN)
-                    ? triage.KRITERIA_TAMBAHAN
-                    : [];
+                // const alasanTersimpan = Array.isArray(triage.KRITERIA_TAMBAHAN)
+                //     ? triage.KRITERIA_TAMBAHAN
+                //     : [];
 
-                $form.find('input[name="ats_alasan[]"]').each(function () {
-                    $(this).prop('checked', alasanTersimpan.includes(this.value));
-                });
+                // $form.find('input[name="ats_alasan[]"]').each(function () {
+                //     $(this).prop('checked', alasanTersimpan.includes(this.value));
+                // });
 
                 const kategoriATS = [
                     {
@@ -1720,13 +1728,13 @@
                     .find('input[name="ats_p"]:checked')
                     .val() || '',
 
-            ats_alasan:
-                $form
-                    .find('input[name="ats_alasan[]"]:checked')
-                    .map(function () {
-                        return this.value;
-                    })
-                    .get(),
+            // ats_alasan:
+            //     $form
+            //         .find('input[name="ats_alasan[]"]:checked')
+            //         .map(function () {
+            //             return this.value;
+            //         })
+            //         .get(),
         };
 
 
