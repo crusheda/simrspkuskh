@@ -17,7 +17,7 @@
     <div class="row mb-2" id="tampil_status_obstetri_neonatus" hidden>
         {{-- ================= STATUS OBSTETRI ================= --}}
         <div class="col-md-6">
-            <h6 class="fw-bold text-dark mb-1">
+            <h6 class="fw-bold mb-1">
                 STATUS OBSTETRI
             </h6>
 
@@ -174,7 +174,7 @@
 
         {{-- ================= STATUS NEONATUS ================= --}}
         <div class="col-md-6">
-            <h6 class="fw-bold text-dark mb-1">
+            <h6 class="fw-bold mb-1">
                 STATUS NEONATUS
             </h6>
 

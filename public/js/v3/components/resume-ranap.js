@@ -626,6 +626,739 @@
         const csrfToken = $('meta[name="csrf-token"]').attr('content');
 
         // ======================================================
+        // ENDPOINT DIAGNOSIS ICD-10 DAN PROSEDUR ICD-9-CM
+        // ======================================================
+        const diagnosisUrl = `/api/v2/emr/resume/ranap/${encodedVisit}/diagnosis`;
+        const prosedurUrl = `/api/v2/emr/resume/ranap/${encodedVisit}/prosedur`;
+
+        // ======================================================
+        // ELEMENT DIAGNOSIS ICD-10
+        // ======================================================
+        const $diagnosisInput = $form.find('#resume_diag_detail');
+        const $diagnosisUtama = $form.find('#resume_diag_utama');
+        const $diagnosisBody = $form.find('#tblResumeDiagnosisBody');
+
+        const $btnTambahDiagnosis = $form.find('#btnResumeTambahDiagnosis');
+        const $btnRefreshDiagnosis = $form.find('#btnResumeRefreshDiagnosis');
+
+        // ======================================================
+        // ELEMENT PROSEDUR ICD-9-CM
+        // ======================================================
+        const $prosedurInput = $form.find('#resume_prosedur_detail');
+        const $prosedurBody = $form.find('#tblResumeProsedurBody');
+
+        const $btnTambahProsedur = $form.find('#btnResumeTambahProsedur');
+        const $btnRefreshProsedur = $form.find('#btnResumeRefreshProsedur');
+
+        // ==========================================================
+        // DIAGNOSIS ICD-10 - RESUME RANAP
+        // ==========================================================
+
+        let diagnosisRows = [];
+        let diagnosisRequestSequence = 0;
+
+        // ----------------------------------------------------------
+        // EMPTY STATE DIAGNOSIS
+        // ----------------------------------------------------------
+        function renderEmptyDiagnosis(message = 'Belum ada data diagnosis') {
+
+            $diagnosisBody.html(`
+                <tr>
+                    <td colspan="5" class="text-center text-body-secondary py-3">
+                        ${message}
+                    </td>
+                </tr>
+            `);
+        }
+
+        // ----------------------------------------------------------
+        // STATUS CHECKBOX DIAGNOSIS UTAMA
+        // ----------------------------------------------------------
+        function updateDiagnosisPrimaryCheckbox() {
+
+            const hasPrimary = diagnosisRows.some(item =>
+                String(item.UTAMA || '').toUpperCase() === 'UTAMA'
+            );
+
+            /*
+            * Jika belum ada diagnosis utama:
+            * checkbox otomatis dicentang.
+            *
+            * Jika sudah ada diagnosis utama:
+            * checkbox tidak dicentang.
+            */
+            $diagnosisUtama.prop('checked', !hasPrimary);
+
+            /*
+            * Apabila diagnosis sudah memiliki primary,
+            * pengguna tetap bisa mencentangnya kembali secara manual.
+            */
+        }
+
+        // ----------------------------------------------------------
+        // RENDER DIAGNOSIS
+        // ----------------------------------------------------------
+        function renderDiagnosis(data = []) {
+
+            diagnosisRows = Array.isArray(data) ? data : [];
+
+            if (!diagnosisRows.length) {
+
+                renderEmptyDiagnosis();
+
+                updateDiagnosisPrimaryCheckbox();
+
+                return;
+            }
+
+            $diagnosisBody.empty();
+
+            diagnosisRows.forEach((item, index) => {
+
+                const namaDiagnosis =
+                    item.DIAGNOSA ||
+                    item.NAMA_DIAGNOSA ||
+                    '-';
+
+                const kodeDiagnosis =
+                    item.KODE_DIAGNOSA || '-';
+
+                const isPrimary =
+                    String(item.UTAMA || '').toUpperCase() === 'UTAMA';
+
+                const $row = $('<tr>');
+
+                $('<td>')
+                    .addClass('text-center')
+                    .text(index + 1)
+                    .appendTo($row);
+
+                $('<td>')
+                    .text(namaDiagnosis)
+                    .appendTo($row);
+
+                $('<td>')
+                    .text(kodeDiagnosis)
+                    .appendTo($row);
+
+                $('<td>')
+                    .addClass('text-center')
+                    .append(
+                        $('<span>')
+                            .addClass(
+                                isPrimary
+                                    ? 'badge bg-primary'
+                                    : 'badge bg-secondary'
+                            )
+                            .text(isPrimary ? 'Utama' : 'Sekunder')
+                    )
+                    .appendTo($row);
+
+                const $action = $('<td>')
+                    .addClass('text-center');
+
+                const $deleteButton = $('<button>', {
+                    type: 'button',
+                    class: 'btn btn-sm btn-subtle-danger btn-hapus-resume-diagnosis',
+                    title: 'Hapus Diagnosis',
+                    'data-id': item.ID
+                }).html('<i class="ri-delete-bin-line"></i>');
+
+                $action.append($deleteButton);
+
+                $row.append($action);
+
+                $diagnosisBody.append($row);
+            });
+
+            updateDiagnosisPrimaryCheckbox();
+        }
+
+        // ----------------------------------------------------------
+        // LOAD DIAGNOSIS
+        // ----------------------------------------------------------
+        async function loadDiagnosisResume() {
+
+            const sequence = ++diagnosisRequestSequence;
+
+            try {
+
+                $diagnosisBody.html(`
+                    <tr>
+                        <td colspan="5" class="text-center py-3">
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                            Memuat diagnosis...
+                        </td>
+                    </tr>
+                `);
+
+                const response = await $.ajax({
+                    url: diagnosisUrl,
+                    type: 'GET',
+                    dataType: 'json',
+                    cache: false
+                });
+
+                // Abaikan response lama
+                if (sequence !== diagnosisRequestSequence) {
+                    return;
+                }
+
+                renderDiagnosis(response);
+
+            } catch (xhr) {
+
+                if (sequence !== diagnosisRequestSequence) {
+                    return;
+                }
+
+                console.error(
+                    '[Resume Ranap] Gagal memuat diagnosis ICD-10:',
+                    xhr.responseText || xhr
+                );
+
+                renderEmptyDiagnosis('Gagal memuat data diagnosis');
+
+                notify(
+                    'error',
+                    'Gagal Memuat Diagnosis',
+                    xhr.responseJSON?.message ||
+                        'Data diagnosis ICD-10 gagal dimuat.'
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // TAMBAH DIAGNOSIS
+        // ----------------------------------------------------------
+        async function tambahDiagnosisResume() {
+
+            if (isLoading || isSaving || isFinal || isMutationBlocked) {
+                return;
+            }
+
+            const diagnosis = ($diagnosisInput.val() || '').trim();
+
+            if (!diagnosis) {
+
+                notify(
+                    'warning',
+                    'Diagnosis Kosong',
+                    'Silakan masukkan diagnosis terlebih dahulu.'
+                );
+
+                $diagnosisInput.trigger('focus');
+
+                return;
+            }
+
+            const utama = $diagnosisUtama.is(':checked') ? 1 : 0;
+
+            $btnTambahDiagnosis.prop('disabled', true);
+
+            try {
+
+                const response = await $.ajax({
+                    url: `${diagnosisUrl}/simpan`,
+                    type: 'POST',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    data: {
+                        diagnosa: diagnosis,
+                        utama: utama
+                    }
+                });
+
+                $diagnosisInput.val('');
+
+                /*
+                * Refresh data dari database.
+                * Checkbox akan otomatis mengikuti status primary terbaru.
+                */
+                await loadDiagnosisResume();
+
+                notify(
+                    'success',
+                    'Diagnosis Berhasil Ditambahkan',
+                    response.message || 'Diagnosis berhasil disimpan.'
+                );
+
+                $diagnosisInput.trigger('focus');
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal menyimpan diagnosis:',
+                    xhr.responseText || xhr
+                );
+
+                let message = 'Diagnosis gagal disimpan.';
+
+                if (xhr.responseJSON?.errors) {
+
+                    message = Object
+                        .values(xhr.responseJSON.errors)
+                        .flat()
+                        .join('\n');
+
+                } else if (xhr.responseJSON?.message) {
+
+                    message = xhr.responseJSON.message;
+                }
+
+                notify(
+                    'error',
+                    'Gagal Menyimpan Diagnosis',
+                    message
+                );
+
+            } finally {
+
+                $btnTambahDiagnosis.prop(
+                    'disabled',
+                    isFinal || isMutationBlocked
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // HAPUS DIAGNOSIS
+        // ----------------------------------------------------------
+        async function hapusDiagnosisResume(id) {
+
+            if (isLoading || isSaving || isFinal || isMutationBlocked) {
+                return;
+            }
+
+            if (!id) {
+                return;
+            }
+
+            const confirmed = await confirmAction(
+                'Hapus Diagnosis?',
+                'Diagnosis yang dipilih akan dihapus dari daftar Resume Medis.',
+                'Ya, Hapus'
+            );
+
+            if (!confirmed) {
+                return;
+            }
+
+            try {
+
+                const response = await $.ajax({
+                    url: `${diagnosisUrl}/hapus/${encodeURIComponent(id)}`,
+                    type: 'DELETE',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    }
+                });
+
+                await loadDiagnosisResume();
+
+                notify(
+                    'success',
+                    'Diagnosis Dihapus',
+                    response.message || 'Diagnosis berhasil dihapus.'
+                );
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal menghapus diagnosis:',
+                    xhr.responseText || xhr
+                );
+
+                notify(
+                    'error',
+                    'Gagal Menghapus Diagnosis',
+                    xhr.responseJSON?.message ||
+                        'Diagnosis gagal dihapus.'
+                );
+            }
+        }
+
+        // ==========================================================
+        // TINDAKAN / PROSEDUR ICD-9-CM - RESUME RANAP
+        // ==========================================================
+        let prosedurRows = [];
+        let prosedurRequestSequence = 0;
+
+        // ----------------------------------------------------------
+        // EMPTY STATE PROSEDUR
+        // ----------------------------------------------------------
+        function renderEmptyProsedur(message = 'Belum ada data tindakan') {
+
+            $prosedurBody.html(`
+                <tr>
+                    <td colspan="4" class="text-center text-body-secondary py-3">
+                        ${message}
+                    </td>
+                </tr>
+            `);
+        }
+
+        // ----------------------------------------------------------
+        // RENDER PROSEDUR
+        // ----------------------------------------------------------
+        function renderProsedur(data = []) {
+
+            prosedurRows = Array.isArray(data) ? data : [];
+
+            if (!prosedurRows.length) {
+
+                renderEmptyProsedur();
+
+                return;
+            }
+
+            $prosedurBody.empty();
+
+            prosedurRows.forEach((item, index) => {
+
+                const namaTindakan =
+                    item.TINDAKAN ||
+                    item.NAMA_TINDAKAN ||
+                    '-';
+
+                const kodeTindakan =
+                    item.KODE_TINDAKAN || '-';
+
+                const $row = $('<tr>');
+
+                $('<td>')
+                    .addClass('text-center')
+                    .text(index + 1)
+                    .appendTo($row);
+
+                $('<td>')
+                    .text(namaTindakan)
+                    .appendTo($row);
+
+                $('<td>')
+                    .text(kodeTindakan)
+                    .appendTo($row);
+
+                const $action = $('<td>')
+                    .addClass('text-center');
+
+                const $deleteButton = $('<button>', {
+                    type: 'button',
+                    class: 'btn btn-sm btn-subtle-danger btn-hapus-resume-prosedur',
+                    title: 'Hapus Tindakan',
+                    'data-id': item.ID
+                }).html('<i class="ri-delete-bin-line"></i>');
+
+                $action.append($deleteButton);
+
+                $row.append($action);
+
+                $prosedurBody.append($row);
+            });
+        }
+
+        // ----------------------------------------------------------
+        // LOAD PROSEDUR
+        // ----------------------------------------------------------
+        async function loadProsedurResume() {
+
+            const sequence = ++prosedurRequestSequence;
+
+            try {
+
+                $prosedurBody.html(`
+                    <tr>
+                        <td colspan="4" class="text-center py-3">
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                            Memuat tindakan...
+                        </td>
+                    </tr>
+                `);
+
+                const response = await $.ajax({
+                    url: prosedurUrl,
+                    type: 'GET',
+                    dataType: 'json',
+                    cache: false
+                });
+
+                if (sequence !== prosedurRequestSequence) {
+                    return;
+                }
+
+                renderProsedur(response);
+
+            } catch (xhr) {
+
+                if (sequence !== prosedurRequestSequence) {
+                    return;
+                }
+
+                console.error(
+                    '[Resume Ranap] Gagal memuat tindakan ICD-9-CM:',
+                    xhr.responseText || xhr
+                );
+
+                renderEmptyProsedur('Gagal memuat data tindakan');
+
+                notify(
+                    'error',
+                    'Gagal Memuat Tindakan',
+                    xhr.responseJSON?.message ||
+                        'Data tindakan ICD-9-CM gagal dimuat.'
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // TAMBAH PROSEDUR
+        // ----------------------------------------------------------
+        async function tambahProsedurResume() {
+
+            if (isLoading || isSaving || isFinal || isMutationBlocked) {
+                return;
+            }
+
+            const tindakan = ($prosedurInput.val() || '').trim();
+
+            if (!tindakan) {
+
+                notify(
+                    'warning',
+                    'Tindakan Kosong',
+                    'Silakan masukkan tindakan atau prosedur terlebih dahulu.'
+                );
+
+                $prosedurInput.trigger('focus');
+
+                return;
+            }
+
+            $btnTambahProsedur.prop('disabled', true);
+
+            try {
+
+                const response = await $.ajax({
+                    url: `${prosedurUrl}/simpan`,
+                    type: 'POST',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    data: {
+                        tindakan: tindakan
+                    }
+                });
+
+                $prosedurInput.val('');
+
+                await loadProsedurResume();
+
+                notify(
+                    'success',
+                    'Tindakan Berhasil Ditambahkan',
+                    response.message || 'Tindakan berhasil disimpan.'
+                );
+
+                $prosedurInput.trigger('focus');
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal menyimpan tindakan:',
+                    xhr.responseText || xhr
+                );
+
+                let message = 'Tindakan gagal disimpan.';
+
+                if (xhr.responseJSON?.errors) {
+
+                    message = Object
+                        .values(xhr.responseJSON.errors)
+                        .flat()
+                        .join('\n');
+
+                } else if (xhr.responseJSON?.message) {
+
+                    message = xhr.responseJSON.message;
+                }
+
+                notify(
+                    'error',
+                    'Gagal Menyimpan Tindakan',
+                    message
+                );
+
+            } finally {
+
+                $btnTambahProsedur.prop(
+                    'disabled',
+                    isFinal || isMutationBlocked
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // HAPUS PROSEDUR
+        // ----------------------------------------------------------
+        async function hapusProsedurResume(id) {
+
+            if (isLoading || isSaving || isFinal || isMutationBlocked) {
+                return;
+            }
+
+            if (!id) {
+                return;
+            }
+
+            const confirmed = await confirmAction(
+                'Hapus Tindakan?',
+                'Tindakan yang dipilih akan dihapus dari daftar Resume Medis.',
+                'Ya, Hapus'
+            );
+
+            if (!confirmed) {
+                return;
+            }
+
+            try {
+
+                const response = await $.ajax({
+                    url: `${prosedurUrl}/hapus/${encodeURIComponent(id)}`,
+                    type: 'DELETE',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    }
+                });
+
+                await loadProsedurResume();
+
+                notify(
+                    'success',
+                    'Tindakan Dihapus',
+                    response.message || 'Tindakan berhasil dihapus.'
+                );
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal menghapus tindakan:',
+                    xhr.responseText || xhr
+                );
+
+                notify(
+                    'error',
+                    'Gagal Menghapus Tindakan',
+                    xhr.responseJSON?.message ||
+                        'Tindakan gagal dihapus.'
+                );
+            }
+        }
+
+        // ==========================================================
+        // EVENTS - DIAGNOSIS ICD-10
+        // ==========================================================
+
+        // TAMBAH DIAGNOSIS
+        $btnTambahDiagnosis
+            .off('click.resumeRanapDiagnosis')
+            .on('click.resumeRanapDiagnosis', function () {
+
+                tambahDiagnosisResume();
+            });
+
+        // REFRESH DIAGNOSIS
+        $btnRefreshDiagnosis
+            .off('click.resumeRanapDiagnosis')
+            .on('click.resumeRanapDiagnosis', function () {
+
+                loadDiagnosisResume();
+            });
+
+        // ENTER UNTUK MENAMBAH DIAGNOSIS
+        $diagnosisInput
+            .off('keydown.resumeRanapDiagnosis')
+            .on('keydown.resumeRanapDiagnosis', function (event) {
+
+                if (
+                    event.key === 'Enter' &&
+                    !event.shiftKey
+                ) {
+                    event.preventDefault();
+
+                    tambahDiagnosisResume();
+                }
+            });
+
+        // HAPUS DIAGNOSIS
+        $form
+            .off('click.resumeRanapDiagnosis', '.btn-hapus-resume-diagnosis')
+            .on(
+                'click.resumeRanapDiagnosis',
+                '.btn-hapus-resume-diagnosis',
+                function () {
+
+                    const id = $(this).data('id');
+
+                    hapusDiagnosisResume(id);
+                }
+            );
+
+
+        // ==========================================================
+        // EVENTS - TINDAKAN ICD-9-CM
+        // ==========================================================
+
+        // TAMBAH TINDAKAN
+        $btnTambahProsedur
+            .off('click.resumeRanapProsedur')
+            .on('click.resumeRanapProsedur', function () {
+
+                tambahProsedurResume();
+            });
+
+        // REFRESH TINDAKAN
+        $btnRefreshProsedur
+            .off('click.resumeRanapProsedur')
+            .on('click.resumeRanapProsedur', function () {
+
+                loadProsedurResume();
+            });
+
+        // ENTER UNTUK MENAMBAH TINDAKAN
+        $prosedurInput
+            .off('keydown.resumeRanapProsedur')
+            .on('keydown.resumeRanapProsedur', function (event) {
+
+                if (
+                    event.key === 'Enter' &&
+                    !event.shiftKey
+                ) {
+                    event.preventDefault();
+
+                    tambahProsedurResume();
+                }
+            });
+
+        // HAPUS TINDAKAN
+        $form
+            .off('click.resumeRanapProsedur', '.btn-hapus-resume-prosedur')
+            .on(
+                'click.resumeRanapProsedur',
+                '.btn-hapus-resume-prosedur',
+                function () {
+
+                    const id = $(this).data('id');
+
+                    hapusProsedurResume(id);
+                }
+            );
+
+        // ======================================================
         // SUMBER KUNJUNGAN RESUME
         // ======================================================
         const $sourceAlert = $form.find('#resume_source_alert');
@@ -1916,6 +2649,31 @@
             }
 
             updatePatientSignatureStatus();
+
+            // ======================================================
+            // STATUS TOMBOL DIAGNOSIS DAN PROSEDUR
+            // ======================================================
+
+            const isLocked =
+                isLoading ||
+                isSaving ||
+                isFinal ||
+                isMutationBlocked;
+
+            $btnTambahDiagnosis.prop('disabled', isLocked);
+            $btnRefreshDiagnosis.prop('disabled', isLoading);
+
+            $diagnosisInput.prop('disabled', isLocked);
+            $diagnosisUtama.prop('disabled', isLocked);
+
+            $btnTambahProsedur.prop('disabled', isLocked);
+            $btnRefreshProsedur.prop('disabled', isLoading);
+
+            $prosedurInput.prop('disabled', isLocked);
+
+            $form.find(
+                '.btn-hapus-resume-diagnosis, .btn-hapus-resume-prosedur'
+            ).prop('disabled', isLocked);
         }
 
         function getFormData() {
@@ -2248,10 +3006,16 @@
                 // ==================================================
                 // STATUS FINAL
                 // ==================================================
-
                 isFinal = Number(data.status_final ?? 0) === 1;
-
                 setFinalMeta(response);
+
+                // ==================================================
+                // LOAD DIAGNOSIS ICD-10 DAN PROSEDUR ICD-9-CM
+                // ==================================================
+                await Promise.all([
+                    loadDiagnosisResume(),
+                    loadProsedurResume()
+                ]);
 
                 updateFormStatus();
 

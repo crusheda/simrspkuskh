@@ -1830,7 +1830,7 @@
 
         const image = padPasien.toDataURL('image/png');
 
-        $('#save-ttd-pasien').prop('disabled', true);
+        $('#save-ttd-pasien').prop('disabled', true).find('i').removeClass('ti-device-floppy').addClass('ti-loader-quarter ti-spin');
 
         $.ajax({
             url: "{{ route('api.emr.jadwal.storeFormJadwalPelayanan') }}",
@@ -1868,7 +1868,7 @@
                 });
             },
             complete: function () {
-                $('#save-ttd-pasien').prop('disabled', false);
+                $('#save-ttd-pasien').prop('disabled', false).find('i').removeClass('ti-loader-quarter ti-spin').addClass('ti-device-floppy');
                 loadFormJadwalPelayanan();
             }
         });

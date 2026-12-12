@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\File;
 use PhpOffice\PhpWord\TemplateProcessor;
+use App\Helpers\ImageHelper;
 use PHPJasper\PHPJasper;
 use App\Services\LibreOfficeService;
 use Carbon\Carbon;
@@ -4028,22 +4029,60 @@ class ApiNewRehabMedikController extends Controller
             }
 
             // ==========================
-            // SIMPAN TTD PASIEN
+            // SIMPAN TTD PASIEN (AUTO CROP)
             // ==========================
-            $image = str_replace('data:image/png;base64,', '', $request->image);
-            $image = str_replace(' ', '+', $image);
 
-            $fileName = 'ttd_'.$request->rm.'_'.time().'.png';
+            // Validasi format data URL PNG
+            if (!preg_match(
+                '/^data:image\/png;base64,([A-Za-z0-9+\/=]+)$/',
+                $request->image,
+                $matches
+            )) {
+                throw new \Exception('Format tanda tangan pasien tidak valid.');
+            }
+
+            // Decode Base64
+            $imageData = base64_decode($matches[1], true);
+
+            if ($imageData === false || $imageData === '') {
+                throw new \Exception('Data tanda tangan pasien tidak valid.');
+            }
+
+            // Validasi gambar PNG
+            $imageInfo = @getimagesizefromstring($imageData);
+
+            if (!$imageInfo || $imageInfo['mime'] !== 'image/png') {
+                throw new \Exception('File tanda tangan pasien bukan PNG yang valid.');
+            }
+
+            // Batasi ukuran gambar maksimal 2 MB
+            if (strlen($imageData) > 2 * 1024 * 1024) {
+                throw new \Exception('Ukuran tanda tangan pasien terlalu besar.');
+            }
+
+            // AUTO CROP:
+            // Hilangkan area transparan di sekitar goresan tanda tangan.
+            $imageData = ImageHelper::trimTransparentPng($imageData);
+
+            // Nama file
+            $fileName = 'ttd_'.$request->rm.'_'.time().'_'.uniqid().'.png';
+
             $path = 'signatures/pasien/'.$fileName;
 
-            Storage::disk('public')->put($path, base64_decode($image));
+            // Simpan hasil crop ke storage
+            $stored = Storage::disk('public')->put($path, $imageData);
 
+            if (!$stored) {
+                throw new \Exception('Gagal menyimpan tanda tangan pasien.');
+            }
+
+            // Simpan informasi tanda tangan ke database
             $id_ttd = DB::table('simrspku_klaim.tanda_tangan')->insertGetId([
-                'kunjungan'     => $kunjungan,
-                'signature_path'=> $path,
-                'user'          => auth()->id(),
-                'created_at'    => now(),
-                'updated_at'    => now(),
+                'kunjungan'      => $kunjungan,
+                'signature_path' => $path,
+                'user'           => auth()->id(),
+                'created_at'     => now(),
+                'updated_at'     => now(),
             ]);
 
             // ==========================
@@ -4068,8 +4107,8 @@ class ApiNewRehabMedikController extends Controller
                 'queue' => $formKfr->queue,
                 'nomor' => $kunjungan,
                 'tgl'   => $request->tgl,
-                'sep'   => $request->sep,
-                'tgl_sep'=> $request->tgl_sep ?? $request->tgl,
+                'sep'   => $request->sep ?? $formTerapi[0]->sep ?? '',
+                'tgl_sep'=> $request->tgl_sep ?? $formTerapi[0]->tgl_sep ?? $request->tgl,
                 'rm'    => $request->rm,
 
                 'diag_medis'        => $formKfr->diag_medis,

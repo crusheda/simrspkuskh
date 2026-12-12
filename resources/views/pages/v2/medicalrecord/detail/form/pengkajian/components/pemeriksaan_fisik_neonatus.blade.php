@@ -1,6 +1,6 @@
 <div class="col-md-12 mb-1" id="form_pemeriksaan_fisik_neonatus">
 
-    <h6 class="fw-bold text-dark mb-2">
+    <h6 class="fw-bold mb-2">
         PEMERIKSAAN FISIK NEONATUS
     </h6>
 
