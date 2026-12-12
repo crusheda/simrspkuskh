@@ -1241,10 +1241,7 @@ class ApiNewRehabMedikController extends Controller
         $templateProcessor = new TemplateProcessor(public_path('/doc/input/rehabmedik/cetakNewFormKFR.docx'));
 
         try {
-            $this->setImgWord($templateProcessor, 'PATH_TTE_DOKTER', storage_path()."/app/public/".$show->PATH_TTE_DOKTER, 170);
-            // if ($cap) {
-            //     $this->setImgWord($templateProcessor, 'CAP', $cap, 150);
-            // }
+            $this->setImgWord($templateProcessor, 'PATH_TTE_DOKTER', storage_path()."/app/public/".$show->PATH_TTE_DOKTER, 70, 60);
         } catch (\Exception $e) {
             return [
                 'success' => false,
@@ -3382,13 +3379,8 @@ class ApiNewRehabMedikController extends Controller
                 $templateProcessor,
                 'PATH_TTE_DOKTER',
                 $pathDokter,
-                150
+                70, 60
             );
-
-            // $this->setImgWord($templateProcessor, 'PATH_TTE_DOKTER', storage_path()."/app/public/".$show->PATH_TTE_DOKTER, 170);
-            // if ($cap) {
-            //     $this->setImgWord($templateProcessor, 'CAP', $cap, 150);
-            // }
         } catch (\Exception $e) {
             return response()->json(['error' => $e->getMessage()], 422);
         }
@@ -3400,10 +3392,8 @@ class ApiNewRehabMedikController extends Controller
                 $templateProcessor,
                 'PATH_TTE_TIM',
                 $pathTim,
-                150
+                70, 60
             );
-
-            // $this->setImgWord($templateProcessor, 'PATH_TTE_TIM', storage_path()."/app/public/".$show->PATH_TTE_TIM, 170);
         } catch (\Exception $e) {
             return response()->json(['error' => $e->getMessage()], 422);
         }
@@ -4244,7 +4234,7 @@ class ApiNewRehabMedikController extends Controller
                     $templateProcessor,
                     "TTD_PASIEN#$no",
                     Storage::disk('public')->path($item->ttd_pasien),
-                    80
+                    70, 60
                 );
             } else {
                 $templateProcessor->setValue("TTD_PASIEN#$no", '');
@@ -4258,7 +4248,7 @@ class ApiNewRehabMedikController extends Controller
                     $templateProcessor,
                     "TTD_DOKTER#$no",
                     Storage::disk('public')->path($item->ttd_dokter),
-                    50
+                    70, 60
                 );
             } else {
                 $templateProcessor->setValue("TTD_DOKTER#$no", '');
@@ -4272,7 +4262,7 @@ class ApiNewRehabMedikController extends Controller
                     $templateProcessor,
                     "TTD_TERAPIS1#$no",
                     Storage::disk('public')->path($item->ttd_terapis1),
-                    50
+                    70, 60
                 );
             } else {
                 $templateProcessor->setValue("TTD_TERAPIS1#$no", '');
@@ -4286,7 +4276,7 @@ class ApiNewRehabMedikController extends Controller
                     $templateProcessor,
                     "TTD_TERAPIS2#$no",
                     Storage::disk('public')->path($item->ttd_terapis2),
-                    50
+                    70, 60
                 );
             } else {
                 $templateProcessor->setValue("TTD_TERAPIS2#$no", '');
@@ -4298,7 +4288,7 @@ class ApiNewRehabMedikController extends Controller
                 $templateProcessor,
                 'TTD_DOKTER_PEMERIKSA',
                 Storage::disk('public')->path($show->PATH_TTD_DOKTER_PEMERIKSA),
-                50
+                70, 60
             );
         }
 
@@ -4832,24 +4822,59 @@ class ApiNewRehabMedikController extends Controller
     // ====================================================================================================================================
     // =============================================================  ADD ONS  ============================================================
     // ====================================================================================================================================
-    public static function setImgWord(TemplateProcessor $templateProcessor, string $key, string $imagePath, int $targetWidth)
-    {
+    // public static function setImgWord(TemplateProcessor $templateProcessor, string $key, string $imagePath, int $targetWidth)
+    // {
+    //     if (!file_exists($imagePath)) {
+    //         throw new \Exception("Gambar TTE tidak ditemukan: {$imagePath}");
+    //     }
+
+    //     [$originalWidth, $originalHeight] = getimagesize($imagePath);
+
+    //     if ($originalWidth === 0) {
+    //         throw new \Exception("Lebar gambar 0: {$imagePath}");
+    //     }
+
+    //     $ratio = $originalHeight / $originalWidth;
+    //     $targetHeight = $targetWidth * $ratio;
+
+    //     $templateProcessor->setImageValue($key, [
+    //         'path' => $imagePath,
+    //         'width' => $targetWidth,
+    //         'height' => $targetHeight,
+    //     ]);
+    // }
+    public static function setImgWord(
+        TemplateProcessor $templateProcessor,
+        string $key,
+        string $imagePath,
+        int $maxWidth = 70, // max lebar gambar dalam mm
+        int $maxHeight = 45 // max tinggi gambar dalam mm
+    ) {
         if (!file_exists($imagePath)) {
             throw new \Exception("Gambar TTE tidak ditemukan: {$imagePath}");
         }
 
-        [$originalWidth, $originalHeight] = getimagesize($imagePath);
+        $imageInfo = getimagesize($imagePath);
 
-        if ($originalWidth === 0) {
-            throw new \Exception("Lebar gambar 0: {$imagePath}");
+        if (!$imageInfo || $imageInfo[0] <= 0 || $imageInfo[1] <= 0) {
+            throw new \Exception("Dimensi gambar tidak valid: {$imagePath}");
         }
 
-        $ratio = $originalHeight / $originalWidth;
-        $targetHeight = $targetWidth * $ratio;
+        [$originalWidth, $originalHeight] = $imageInfo;
+
+        // Pertahankan rasio asli gambar.
+        $scale = min(
+            $maxWidth / $originalWidth,
+            $maxHeight / $originalHeight,
+            1
+        );
+
+        $targetWidth = max(1, (int) round($originalWidth * $scale));
+        $targetHeight = max(1, (int) round($originalHeight * $scale));
 
         $templateProcessor->setImageValue($key, [
-            'path' => $imagePath,
-            'width' => $targetWidth,
+            'path'   => $imagePath,
+            'width'  => $targetWidth,
             'height' => $targetHeight,
         ]);
     }
