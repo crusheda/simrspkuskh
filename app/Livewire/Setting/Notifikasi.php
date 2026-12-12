@@ -32,6 +32,40 @@ class Notifikasi extends Component
 
         /*
         |--------------------------------------------------------------------------
+        | KELOMPOK UNIT REHABILITASI MEDIK
+        |--------------------------------------------------------------------------
+        |
+        | Semua unit berikut dapat melihat notifikasi satu sama lain.
+        |
+        */
+
+        $unitRehabilitasiMedik = [
+            '11', // Fisioterapis
+            '12', // Okupasi Terapi
+            '13', // Terapi Wicara
+        ];
+
+        /*
+        |--------------------------------------------------------------------------
+        | PERLUAS AKSES UNIT REHABILITASI
+        |--------------------------------------------------------------------------
+        |
+        | Jika pengguna memiliki salah satu role rehabilitasi,
+        | maka seluruh role rehabilitasi dimasukkan ke filter.
+        |
+        */
+
+        if (count(array_intersect($unitUser, $unitRehabilitasiMedik)) > 0) {
+
+            $unitUser = array_values(array_unique(array_merge(
+                $unitUser,
+                $unitRehabilitasiMedik
+            )));
+
+        }
+
+        /*
+        |--------------------------------------------------------------------------
         | QUERY DASAR NOTIFIKASI
         |--------------------------------------------------------------------------
         */
