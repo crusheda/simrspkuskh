@@ -12638,15 +12638,17 @@ class AddOnPengkajianController extends Controller
             // ==========================================================
             // SIMPAN TANDA VITAL
             // ==========================================================
-            DB::table(
-                'medicalrecord.tanda_vital'
-            )->updateOrInsert(
+            $tandaVital['KUNJUNGAN'] = $request->NOKUNJ;
+
+            // Simpan / update tanda vital
+            DB::table('medicalrecord.tanda_vital')->updateOrInsert(
                 [
                     'KUNJUNGAN' => $request->NOKUNJ,
                 ],
                 $tandaVital
             );
-            // LOG SEMENTARA
+
+            // Simpan log tanda vital
             DB::table('medicalrecord.log_tanda_vital')->insert($tandaVital);
 
             // ==========================================================
