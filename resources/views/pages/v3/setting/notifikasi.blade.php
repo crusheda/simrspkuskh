@@ -25,12 +25,12 @@
 
                                     <span class="badge badge-sm bg-danger-subtle text-danger me-1"
                                         id="total-notifikasi-pending">
-                                        Pending : {{ number_format($totalNotifikasiPending) }}
+                                        Total Pending : {{ number_format($totalNotifikasiPending) }}
                                     </span>
 
                                     <span class="badge badge-sm bg-success-subtle text-success"
                                         id="total-notifikasi-selesai">
-                                        Selesai : {{ number_format($totalNotifikasiSelesai) }}
+                                        Total Selesai : {{ number_format($totalNotifikasiSelesai) }}
                                     </span>
 
                                 </h5>
@@ -44,15 +44,18 @@
                                 </p>
                             </div>
 
-                            <div class="d-flex gap-2">
-
+                            <div class="d-flex gap-2 align-items-center">
+                                <label for="filter-notifikasi-status" class="form-label mb-0 d-flex align-items-center flex-shrink-0">
+                                    <i class="ri-filter-2-line me-1"></i>
+                                    Filter Status
+                                </label>
                                 <select
                                     class="form-select form-select-sm"
                                     id="filter-notifikasi-status"
                                 >
-                                    <option value="">Semua Status</option>
-                                    <option value="Pending" selected>Pending</option>
-                                    <option value="Selesai">Selesai</option>
+                                    <option value="">Semua Notifikasi</option>
+                                    <option value="Pending" selected>Notifikasi Pending</option>
+                                    <option value="Selesai">Notifikasi Selesai</option>
                                 </select>
 
                             </div>
@@ -309,7 +312,7 @@
                                 Lihat Berkas Klaim Farmasi Pasien
                             </a>
                         @endcan
-                        
+
                         {{-- Selesaikan Notifikasi --}}
                         <button
                             type="button"

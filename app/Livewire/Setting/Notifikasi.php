@@ -21,8 +21,12 @@ class Notifikasi extends Component
         | UNIT PENGGUNA
         |--------------------------------------------------------------------------
         */
-
-        $unitUser = $user->unit;
+        $unitUser = $user->roles
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id)
+            ->unique()
+            ->values()
+            ->all();
 
         if (!is_array($unitUser)) {
             $unitUser = [$unitUser];
@@ -32,36 +36,34 @@ class Notifikasi extends Component
 
         /*
         |--------------------------------------------------------------------------
-        | KELOMPOK UNIT REHABILITASI MEDIK
+        | KELOMPOK NOTIFIKASI PENGGUNA
         |--------------------------------------------------------------------------
-        |
-        | Semua unit berikut dapat melihat notifikasi satu sama lain.
-        |
         */
 
-        $unitRehabilitasiMedik = [
-            '11', // Fisioterapis
-            '12', // Okupasi Terapi
-            '13', // Terapi Wicara
-        ];
+        $roleIds = array_map('intval', $unitUser);
 
-        /*
-        |--------------------------------------------------------------------------
-        | PERLUAS AKSES UNIT REHABILITASI
-        |--------------------------------------------------------------------------
-        |
-        | Jika pengguna memiliki salah satu role rehabilitasi,
-        | maka seluruh role rehabilitasi dimasukkan ke filter.
-        |
-        */
+        // Ambil kelompok notifikasi berdasarkan role pengguna.
+        $groupNotifikasi = Role::query()
+            ->whereIn('id', $roleIds)
+            ->whereNotNull('group')
+            ->pluck('group')
+            ->unique()
+            ->values();
 
-        if (count(array_intersect($unitUser, $unitRehabilitasiMedik)) > 0) {
+        // Jika pengguna memiliki kelompok notifikasi,
+        // ambil seluruh role yang tergabung dalam kelompok tersebut.
+        if ($groupNotifikasi->isNotEmpty()) {
+
+            $roleTambahan = Role::query()
+                ->whereIn('group', $groupNotifikasi)
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->toArray();
 
             $unitUser = array_values(array_unique(array_merge(
                 $unitUser,
-                $unitRehabilitasiMedik
+                $roleTambahan
             )));
-
         }
 
         /*
