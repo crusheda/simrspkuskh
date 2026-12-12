@@ -321,121 +321,238 @@ class RINeonatusPrintService implements PrintDataInterface
             $dataApgar['RESUSITASI_DETAIL'] = implode("\n", $detailResusitasi);
         }
 
+        // /*
+        // |--------------------------------------------------------------------------
+        // | ANAMNESIS DIPEROLEH
+        // |--------------------------------------------------------------------------
+        // */
+        // $anamnesisDiperoleh = DB::table(
+        //     'medicalrecord.anamnesis_diperoleh'
+        // )
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'AUTOANAMNESIS',
+        //         'ALLOANAMNESIS',
+        //         'DARI',
+        //     ]);
+
+        // $anamnesis = [];
+
+        // if ($anamnesisDiperoleh) {
+        //     // $anamnesis[] = (int) $anamnesisDiperoleh->AUTOANAMNESIS;
+        //     if ((int) $anamnesisDiperoleh->AUTOANAMNESIS === 1) {
+        //         $anamnesis[] = 'Autoanamnesis';
+        //     }
+
+        //     if ((int) $anamnesisDiperoleh->ALLOANAMNESIS === 1) {
+        //         $dari = $this->value($anamnesisDiperoleh->DARI);
+
+        //         $anamnesis[] = 'Alloanamnesis'
+        //             . ($dari !== '' ? " dari {$dari}" : '');
+        //     }
+        // }
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | KELUHAN UTAMA
+        // |--------------------------------------------------------------------------
+        // */
+
+        // $keluhanUtama = DB::table('medicalrecord.keluhan_utama')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->value('DESKRIPSI');
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | RIWAYAT PENYAKIT SEKARANG
+        // |--------------------------------------------------------------------------
+        // */
+
+        // $riwayatPenyakitSekarang = DB::table('medicalrecord.anamnesis')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->value('DESKRIPSI');
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | RIWAYAT PENYAKIT DAHULU
+        // |--------------------------------------------------------------------------
+        // */
+
+        // $riwayatPenyakitDahulu = DB::table('medicalrecord.rpp')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->value('DESKRIPSI');
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | RIWAYAT PENYAKIT KELUARGA
+        // |--------------------------------------------------------------------------
+        // */
+
+        // $riwayatKeluarga = DB::table(
+        //     'medicalrecord.riwayat_penyakit_keluarga'
+        // )
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'HIPERTENSI',
+        //         'DIABETES_MELITUS',
+        //         'PENYAKIT_JANTUNG',
+        //         'ASMA',
+        //         'LAINNYA',
+        //     ]);
+
+        // $daftarRiwayatKeluarga = [];
+
+        // if ($riwayatKeluarga) {
+        //     if ((int) $riwayatKeluarga->HIPERTENSI === 1) {
+        //         $daftarRiwayatKeluarga[] = 'Hipertensi';
+        //     }
+
+        //     if ((int) $riwayatKeluarga->DIABETES_MELITUS === 1) {
+        //         $daftarRiwayatKeluarga[] = 'Diabetes Melitus';
+        //     }
+
+        //     if ((int) $riwayatKeluarga->PENYAKIT_JANTUNG === 1) {
+        //         $daftarRiwayatKeluarga[] = 'Penyakit Jantung';
+        //     }
+
+        //     if ((int) $riwayatKeluarga->ASMA === 1) {
+        //         $daftarRiwayatKeluarga[] = 'Asma';
+        //     }
+
+        //     $lainnya = $this->value($riwayatKeluarga->LAINNYA);
+
+        //     if ($lainnya !== '') {
+        //         $daftarRiwayatKeluarga[] = $lainnya;
+        //     }
+        // }
+        // /*
+        // |--------------------------------------------------------------------------
+        // | RIWAYAT TUMBUH KEMBANG, KELAHIRAN, DAN IMUNISASI
+        // |--------------------------------------------------------------------------
+        // */
+        // $statusReproduksi = DB::table('medicalrecord.sirmed_status_reproduksi')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->first([
+        //         'RIWAYAT_TUMBUH_KEMBANG',
+        //         'RIWAYAT_KELAHIRAN',
+        //         'USIA_KEHAMILAN',
+        //         'PERSALINAN',
+        //         'PERSALINAN_LAINNYA',
+        //     ]);
+
+        // $riwayatImunisasi = DB::table('medicalrecord.riwayat_tumbuh_kembang')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->first([
+        //         'IMUNISASI',
+        //         'IMUNISASI_LAIN',
+        //     ]);
+
+        // $persalinan = match ((string) ($statusReproduksi->PERSALINAN ?? '')) {
+        //     '1' => 'Sectio Caesarea',
+        //     '2' => 'Spontan',
+        //     '3' => 'Vacum',
+        //     '4' => 'Lainnya'
+        //         . (($detail = $this->value(
+        //             $statusReproduksi->PERSALINAN_LAINNYA ?? null
+        //         )) !== '' ? ': ' . $detail : ''),
+        //     default => '',
+        // };
+
+        // $imunisasi = match ((string) ($riwayatImunisasi->IMUNISASI ?? '')) {
+        //     '1' => 'Imunisasi Dasar Lengkap',
+        //     '2' => 'Imunisasi Dasar Tidak Lengkap',
+        //     '3' => 'Tidak Imunisasi',
+        //     '4' => 'Lain-lain'
+        //         . (($detail = $this->value(
+        //             $riwayatImunisasi->IMUNISASI_LAIN ?? null
+        //         )) !== '' ? ': ' . $detail : ''),
+        //     default => '',
+        // };
+
         /*
         |--------------------------------------------------------------------------
-        | ANAMNESIS DIPEROLEH
+        | ANAMNESIS SIRMED
         |--------------------------------------------------------------------------
         */
-        $anamnesisDiperoleh = DB::table(
-            'medicalrecord.anamnesis_diperoleh'
-        )
+        $anamnesisData = DB::table('medicalrecord.sirmed_anamnesa')
             ->where('KUNJUNGAN', $kunjungan)
             ->where('STATUS', 1)
+            ->orderByDesc('ID')
             ->first([
                 'AUTOANAMNESIS',
                 'ALLOANAMNESIS',
                 'DARI',
+                'KELUHAN_UTAMA',
+                'RPS',
+                'RPD',
+                'RPK_HIPERTENSI',
+                'RPK_DIABETES_MELITUS',
+                'RPK_PENYAKIT_JANTUNG',
+                'RPK_ASMA',
+                'RPK_LAINNYA',
+                'IMUNISASI',
+                'IMUNISASI_LAIN',
             ]);
 
         $anamnesis = [];
 
-        if ($anamnesisDiperoleh) {
-            // $anamnesis[] = (int) $anamnesisDiperoleh->AUTOANAMNESIS;
-            if ((int) $anamnesisDiperoleh->AUTOANAMNESIS === 1) {
+        if ($anamnesisData) {
+            if ((int) $anamnesisData->AUTOANAMNESIS === 1) {
                 $anamnesis[] = 'Autoanamnesis';
             }
 
-            if ((int) $anamnesisDiperoleh->ALLOANAMNESIS === 1) {
-                $dari = $this->value($anamnesisDiperoleh->DARI);
-
+            if ((int) $anamnesisData->ALLOANAMNESIS === 1) {
+                $dari = $this->value($anamnesisData->DARI);
                 $anamnesis[] = 'Alloanamnesis'
                     . ($dari !== '' ? " dari {$dari}" : '');
             }
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | KELUHAN UTAMA
-        |--------------------------------------------------------------------------
-        */
-
-        $keluhanUtama = DB::table('medicalrecord.keluhan_utama')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->value('DESKRIPSI');
-
-        /*
-        |--------------------------------------------------------------------------
-        | RIWAYAT PENYAKIT SEKARANG
-        |--------------------------------------------------------------------------
-        */
-
-        $riwayatPenyakitSekarang = DB::table('medicalrecord.anamnesis')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->value('DESKRIPSI');
-
-        /*
-        |--------------------------------------------------------------------------
-        | RIWAYAT PENYAKIT DAHULU
-        |--------------------------------------------------------------------------
-        */
-
-        $riwayatPenyakitDahulu = DB::table('medicalrecord.rpp')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->value('DESKRIPSI');
-
-        /*
-        |--------------------------------------------------------------------------
-        | RIWAYAT PENYAKIT KELUARGA
-        |--------------------------------------------------------------------------
-        */
-
-        $riwayatKeluarga = DB::table(
-            'medicalrecord.riwayat_penyakit_keluarga'
-        )
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->first([
-                'HIPERTENSI',
-                'DIABETES_MELITUS',
-                'PENYAKIT_JANTUNG',
-                'ASMA',
-                'LAINNYA',
-            ]);
+        $keluhanUtama = $anamnesisData->KELUHAN_UTAMA ?? null;
+        $riwayatPenyakitSekarang = $anamnesisData->RPS ?? null;
+        $riwayatPenyakitDahulu = $anamnesisData->RPD ?? null;
 
         $daftarRiwayatKeluarga = [];
 
-        if ($riwayatKeluarga) {
-            if ((int) $riwayatKeluarga->HIPERTENSI === 1) {
+        if ($anamnesisData) {
+            if ((int) $anamnesisData->RPK_HIPERTENSI === 1) {
                 $daftarRiwayatKeluarga[] = 'Hipertensi';
             }
 
-            if ((int) $riwayatKeluarga->DIABETES_MELITUS === 1) {
+            if ((int) $anamnesisData->RPK_DIABETES_MELITUS === 1) {
                 $daftarRiwayatKeluarga[] = 'Diabetes Melitus';
             }
 
-            if ((int) $riwayatKeluarga->PENYAKIT_JANTUNG === 1) {
+            if ((int) $anamnesisData->RPK_PENYAKIT_JANTUNG === 1) {
                 $daftarRiwayatKeluarga[] = 'Penyakit Jantung';
             }
 
-            if ((int) $riwayatKeluarga->ASMA === 1) {
+            if ((int) $anamnesisData->RPK_ASMA === 1) {
                 $daftarRiwayatKeluarga[] = 'Asma';
             }
 
-            $lainnya = $this->value($riwayatKeluarga->LAINNYA);
-
+            $lainnya = $this->value($anamnesisData->RPK_LAINNYA);
             if ($lainnya !== '') {
                 $daftarRiwayatKeluarga[] = $lainnya;
             }
         }
+
         /*
         |--------------------------------------------------------------------------
-        | RIWAYAT TUMBUH KEMBANG, KELAHIRAN, DAN IMUNISASI
+        | RIWAYAT TUMBUH KEMBANG DAN KELAHIRAN
+        | Tetap di tabel reproduksi yang sudah ada.
         |--------------------------------------------------------------------------
         */
         $statusReproduksi = DB::table('medicalrecord.sirmed_status_reproduksi')
@@ -450,36 +567,11 @@ class RINeonatusPrintService implements PrintDataInterface
                 'PERSALINAN_LAINNYA',
             ]);
 
-        $riwayatImunisasi = DB::table('medicalrecord.riwayat_tumbuh_kembang')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->first([
-                'IMUNISASI',
-                'IMUNISASI_LAIN',
-            ]);
-
-        $persalinan = match ((string) ($statusReproduksi->PERSALINAN ?? '')) {
-            '1' => 'Sectio Caesarea',
-            '2' => 'Spontan',
-            '3' => 'Vacum',
-            '4' => 'Lainnya'
-                . (($detail = $this->value(
-                    $statusReproduksi->PERSALINAN_LAINNYA ?? null
-                )) !== '' ? ': ' . $detail : ''),
-            default => '',
-        };
-
-        $imunisasi = match ((string) ($riwayatImunisasi->IMUNISASI ?? '')) {
-            '1' => 'Imunisasi Dasar Lengkap',
-            '2' => 'Imunisasi Dasar Tidak Lengkap',
-            '3' => 'Tidak Imunisasi',
-            '4' => 'Lain-lain'
-                . (($detail = $this->value(
-                    $riwayatImunisasi->IMUNISASI_LAIN ?? null
-                )) !== '' ? ': ' . $detail : ''),
-            default => '',
-        };
+        /* Imunisasi dipindahkan dari riwayat_tumbuh_kembang ke sirmed_anamnesa. */
+        $riwayatImunisasi = $anamnesisData ? (object) [
+            'IMUNISASI' => $anamnesisData->IMUNISASI,
+            'IMUNISASI_LAIN' => $anamnesisData->IMUNISASI_LAIN,
+        ] : null;
 
         /*
         |--------------------------------------------------------------------------
