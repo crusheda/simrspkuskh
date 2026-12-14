@@ -162,7 +162,7 @@
                             </div>
                         </div>
 
-                        <div class="col-md-6 mb-3">
+                        {{-- <div class="col-md-6 mb-3">
                             <div class="form-group">
                                 <div class="resume-field-label mb-2">
                                     <label class="form-label mb-0 fw-semibold">
@@ -183,9 +183,91 @@
                                     name="rpm"
                                     rows="2"></textarea>
                             </div>
+                        </div> --}}
+                        <div class="col-md-6 mb-3">
+                            <div class="form-group">
+
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="resume-field-label">
+                                        <label class="form-label mb-0 fw-semibold">
+                                            Riwayat Pengobatan Medis
+                                        </label>
+
+                                        <button type="button"
+                                            class="resume-info-btn"
+                                            data-info-key="rpm"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#resumeInfoModal"
+                                            title="Informasi sumber data">
+                                            <i class="ph-duotone ph-info"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-2 align-items-center">
+
+                                    <div class="col">
+                                        <input
+                                            type="text"
+                                            class="form-control"
+                                            id="rpo_nama_obat"
+                                            placeholder="Cari nama obat..."
+                                            autocomplete="off"
+                                        >
+                                    </div>
+
+                                    <div class="col-auto">
+                                        <div class="btn-group">
+
+                                            <button type="button"
+                                                class="btn btn-success btn-save-sub-pengkajian"
+                                                id="btnTambahObat">
+                                                <i class="ri-add-box-line"></i>
+                                            </button>
+
+                                            <button type="button"
+                                                class="btn btn-subtle-warning"
+                                                id="btnRefreshObat">
+                                                <i class="ri-refresh-line"></i>
+                                            </button>
+
+                                        </div>
+                                    </div>
+
+                                </div>
+
+                                <div class="table-responsive">
+                                    <table class="table table-bordered align-middle mb-1">
+
+                                        <colgroup>
+                                            <col style="width: 1%;">
+                                            <col>
+                                            <col style="width: 1%;">
+                                        </colgroup>
+
+                                        <thead>
+                                            <tr class="table-success">
+                                                <th>No</th>
+                                                <th>Nama Obat</th>
+                                                <th class="text-center">Aksi</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody id="tblObatBody">
+                                            <tr>
+                                                <td colspan="3" class="text-center text-body-secondary">
+                                                    Memuat riwayat penggunaan obat...
+                                                </td>
+                                            </tr>
+                                        </tbody>
+
+                                    </table>
+                                </div>
+
+                            </div>
                         </div>
 
-                        <div class="col-md-6 mb-3">
+                        {{-- <div class="col-md-6 mb-3">
                             <div class="form-group">
                                 <div class="resume-field-label mb-2">
                                     <label class="form-label mb-0 fw-semibold">
@@ -204,6 +286,134 @@
                                     class="form-control"
                                     name="ra"
                                     rows="2"></textarea>
+                            </div>
+                        </div> --}}
+                        <div class="col-md-6 mb-3">
+                            <div class="form-group">
+
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+
+                                    <div class="resume-field-label">
+                                        <label class="form-label mb-0 fw-semibold">
+                                            Riwayat Alergi
+                                        </label>
+
+                                        <button type="button"
+                                            class="resume-info-btn"
+                                            data-info-key="ra"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#resumeInfoModal"
+                                            title="Informasi sumber data">
+                                            <i class="ph-duotone ph-info"></i>
+                                        </button>
+                                    </div>
+
+                                    <div class="d-flex align-items-center gap-3">
+
+                                        <div class="form-check mb-0">
+                                            <input
+                                                class="form-check-input"
+                                                type="radio"
+                                                name="ra_status"
+                                                id="raAda"
+                                                value="1"
+                                            >
+                                            <label class="form-check-label" for="raAda">
+                                                Ada
+                                            </label>
+                                        </div>
+
+                                        <div class="form-check mb-0">
+                                            <input
+                                                class="form-check-input"
+                                                type="radio"
+                                                name="ra_status"
+                                                id="raTidakAda"
+                                                value="0"
+                                                checked
+                                            >
+                                            <label class="form-check-label" for="raTidakAda">
+                                                Tidak Ada
+                                            </label>
+                                        </div>
+
+                                    </div>
+
+                                </div>
+
+                                <div id="containerRiwayatAlergi">
+
+                                    <div class="row g-2 mb-2 align-items-center">
+
+                                        <div class="col-4">
+                                            <select
+                                                class="form-select"
+                                                id="riwy_alergi_jenis">
+                                                <option value="">Pilih Jenis</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="col">
+                                            <textarea
+                                                class="form-control"
+                                                id="riwy_alergi_deskripsi"
+                                                placeholder="Masukkan Alergi"
+                                                rows="1"
+                                            ></textarea>
+                                        </div>
+
+                                        <div class="col-auto">
+
+                                            <div class="btn-group">
+
+                                                <button type="button"
+                                                    class="btn btn-info btn-save-sub-pengkajian"
+                                                    id="btnTambahAlergi">
+                                                    <i class="ri-add-box-line"></i>
+                                                </button>
+
+                                                <button type="button"
+                                                    class="btn btn-subtle-warning"
+                                                    id="btnRefreshAlergi">
+                                                    <i class="ri-refresh-line"></i>
+                                                </button>
+
+                                            </div>
+
+                                        </div>
+
+                                    </div>
+
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered align-middle mb-1">
+
+                                            <colgroup>
+                                                <col style="width: 1%;">
+                                                <col>
+                                                <col style="width: 1%;">
+                                            </colgroup>
+
+                                            <thead>
+                                                <tr class="table-info">
+                                                    <th>No</th>
+                                                    <th>Deskripsi Alergi</th>
+                                                    <th class="text-center">Aksi</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody id="tblAlergiBody">
+                                                <tr>
+                                                    <td colspan="3" class="text-center text-body-secondary">
+                                                        Memuat riwayat alergi...
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+
+                                        </table>
+                                    </div>
+
+                                </div>
+
                             </div>
                         </div>
 
@@ -240,6 +450,10 @@
                                             Diagnosis
                                             <span class="badge text-bg-danger ms-1">ICD-10</span>
                                         </h6>
+                                        <small class="text-body-secondary d-block mb-2">
+                                            <i class="ri-information-line me-1"></i>
+                                            Penambahan dan penghapusan diagnosis akan disimpan saat Finalisasi Resume Medis.
+                                        </small>
 
                                         <div class="d-flex align-items-center gap-2 mb-2">
                                             <div class="flex-grow-1">
@@ -325,6 +539,10 @@
                                             Tindakan / Prosedur
                                             <span class="badge text-bg-success ms-1">ICD-9-CM</span>
                                         </h6>
+                                        <small class="text-body-secondary d-block mb-2">
+                                            <i class="ri-information-line me-1"></i>
+                                            Penambahan dan penghapusan tindakan akan disimpan saat Finalisasi Resume Medis.
+                                        </small>
 
                                         <div class="d-flex align-items-center gap-2 mb-2">
                                             <div class="flex-grow-1">

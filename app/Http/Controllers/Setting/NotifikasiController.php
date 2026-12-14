@@ -331,15 +331,15 @@ class NotifikasiController extends Controller
                 $unit = json_decode($unit, true);
             }
 
-            if (!is_array($unit)) {
-                abort(403, 'Anda tidak memiliki akses ke notifikasi ini.');
-            }
+            // if (!is_array($unit)) {
+            //     abort(403, 'Anda tidak memiliki akses ke notifikasi ini.');
+            // }
 
             $unit = array_map('strval', $unit);
 
-            if (empty(array_intersect($unitUser, $unit))) {
-                abort(403, 'Anda tidak memiliki akses ke notifikasi ini.');
-            }
+            // if (empty(array_intersect($unitUser, $unit))) {
+            //     abort(403, 'Anda tidak memiliki akses ke notifikasi ini.');
+            // }
         }
 
         /*

@@ -155,10 +155,10 @@ class AddOnPengkajianController extends Controller
         DB::table('medicalrecord.riwayat_pemberian_obat')->insert([
             'KUNJUNGAN'         => $KUNJUNGAN,
             'OBAT'              => $request->nama_obat,
-            // 'DOSIS'             => $request->dosis,
-            // 'FREKUENSI'         => $request->frekuensi,
-            // 'RUTE'              => $request->rute,
-            // 'LAMA_PENGGUNAAN'   => $request->lama,
+            'DOSIS'             => $request->dosis ?? '',
+            'FREKUENSI'         => $request->frekuensi ?? '',
+            'RUTE'              => $request->rute ?? '',
+            'LAMA_PENGGUNAAN'   => $request->lama ?? '',
             'OLEH'              => auth()->id(),
             'TANGGAL'           => now(),
             'STATUS'            => 1,
@@ -172,6 +172,7 @@ class AddOnPengkajianController extends Controller
         DB::table('medicalrecord.riwayat_pemberian_obat')
             ->where('KUNJUNGAN', $KUNJUNGAN)
             ->where('ID', $ID)
+            // ->where('STATUS', 1)
             ->update(['STATUS' => 0]);
 
         return response()->json(['message' => 'Data riwayat pemberian obat berhasil dihapus.'], 200);

@@ -2175,6 +2175,258 @@ class ResumeRanapController extends Controller
     }
 
     /**
+     * Sinkronisasi data Resume Ranap ke tabel medicalrecord.
+     *
+     * Semua penyimpanan menggunakan kunjungan Rawat Inap utama,
+     * bukan kunjungan sumber Poli/IGD.
+     */
+    private function sinkronisasiMedicalRecord(
+        string $kunjungan,
+        string $nopen,
+        array $data,
+        int $userId,
+        Carbon $now
+    ): void {
+
+        /*
+        |--------------------------------------------------------------------------
+        | 1. ANAMNESIS / RPS
+        |--------------------------------------------------------------------------
+        | Unique: KUNJUNGAN + PENDAFTARAN
+        */
+
+        DB::table('medicalrecord.anamnesis')->updateOrInsert(
+            [
+                'KUNJUNGAN' => $kunjungan,
+                'PENDAFTARAN' => $nopen,
+            ],
+            [
+                'SNOMED_CT_ID' => 0,
+                'DESKRIPSI' => trim((string) ($data['rps'] ?? '')),
+                'TANGGAL' => $now,
+                'OLEH' => $userId,
+                'STATUS' => 1,
+            ]
+        );
+
+        /*
+        |--------------------------------------------------------------------------
+        | 2. RIWAYAT PENYAKIT DAHULU / RPD
+        |--------------------------------------------------------------------------
+        | Tabel rpp tidak memiliki unique index KUNJUNGAN.
+        | Nonaktifkan catatan aktif sebelumnya, lalu insert baru.
+        */
+
+        DB::table('medicalrecord.rpp')
+            ->where('KUNJUNGAN', $kunjungan)
+            ->where('STATUS', 1)
+            ->update([
+                'STATUS' => 0,
+            ]);
+
+        $rpd = trim((string) ($data['rpd'] ?? ''));
+
+        if ($rpd !== '') {
+            DB::table('medicalrecord.rpp')->insert([
+                'KUNJUNGAN' => $kunjungan,
+                'SNOMED_CT_ID' => 0,
+                'DESKRIPSI' => $rpd,
+                'TANGGAL' => $now,
+                'OLEH' => $userId,
+                'STATUS' => 1,
+            ]);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 3. PEMERIKSAAN FISIK
+        |--------------------------------------------------------------------------
+        | Unique: KUNJUNGAN + PENDAFTARAN
+        */
+
+        DB::table('medicalrecord.pemeriksaan_fisik')->updateOrInsert(
+            [
+                'KUNJUNGAN' => $kunjungan,
+                'PENDAFTARAN' => $nopen,
+            ],
+            [
+                'DESKRIPSI' => trim(
+                    (string) ($data['pemeriksaan_fisik'] ?? '')
+                ),
+                'TANGGAL' => $now,
+                'OLEH' => $userId,
+                'STATUS' => 1,
+            ]
+        );
+
+        /*
+        |--------------------------------------------------------------------------
+        | 4. RENCANA TERAPI
+        |--------------------------------------------------------------------------
+        | Unique: KUNJUNGAN
+        */
+
+        DB::table('medicalrecord.rencana_terapi')->updateOrInsert(
+            [
+                'KUNJUNGAN' => $kunjungan,
+            ],
+            [
+                'DESKRIPSI' => trim((string) ($data['terapi'] ?? '')),
+                'TANGGAL' => $now,
+                'OLEH' => $userId,
+                'STATUS' => 1,
+            ]
+        );
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | 5. RIWAYAT PENGGUNAAN OBAT (RPM)
+        // |--------------------------------------------------------------------------
+        // | Sumber: textarea rpm pada Resume Ranap.
+        // |
+        // | Tabel:
+        // | medicalrecord.riwayat_pemberian_obat
+        // |
+        // | Karena kolom DOSIS, FREKUENSI, RUTE, dan LAMA_PENGGUNAAN
+        // | wajib diisi, untuk input ringkasan textarea digunakan nilai
+        // | kosong dan 0 sebagai nilai awal.
+        // |
+        // | Data aktif sebelumnya hanya dinonaktifkan pada kunjungan
+        // | Rawat Inap utama ini.
+        // */
+
+        // DB::table('medicalrecord.riwayat_pemberian_obat')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->update([
+        //         'STATUS' => 0,
+        //     ]);
+
+        // $rpm = trim((string) ($data['rpm'] ?? ''));
+
+        // if ($rpm !== '') {
+
+        //     // Pisahkan obat berdasarkan baris atau koma.
+        //     $daftarObat = preg_split('/[\r\n,]+/', $rpm);
+
+        //     $daftarObat = collect($daftarObat)
+        //         ->map(fn ($item) => trim($item))
+        //         ->filter()
+        //         ->unique()
+        //         ->values();
+
+        //     foreach ($daftarObat as $namaObat) {
+
+        //         DB::table('medicalrecord.riwayat_pemberian_obat')
+        //             ->insert([
+        //                 'KUNJUNGAN' => $kunjungan,
+        //                 'OBAT' => mb_substr($namaObat, 0, 150),
+
+        //                 // Nilai awal karena formulir masih berupa textarea.
+        //                 'DOSIS' => '',
+        //                 'FREKUENSI' => 0,
+        //                 'RUTE' => 0,
+        //                 'LAMA_PENGGUNAAN' => '',
+
+        //                 'TANGGAL' => $now,
+        //                 'OLEH' => $userId,
+        //                 'STATUS' => 1,
+        //             ]);
+        //     }
+        // }
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | 6. RIWAYAT ALERGI (RA)
+        // |--------------------------------------------------------------------------
+        // | Format textarea:
+        // |
+        // | Makanan: Udang
+        // | Obat: Amoxicillin
+        // | Lainnya: Debu
+        // |
+        // | Jenis alergi dicocokkan dengan master.referensi
+        // | JENIS = 180.
+        // */
+
+        // DB::table('medicalrecord.riwayat_alergi')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->update([
+        //         'STATUS' => 0,
+        //     ]);
+
+        // $ra = trim((string) ($data['ra'] ?? ''));
+
+        // if ($ra !== '') {
+
+        //     $daftarAlergi = preg_split('/\r\n|\r|\n/', $ra);
+
+        //     foreach ($daftarAlergi as $barisAlergi) {
+
+        //         $barisAlergi = trim($barisAlergi);
+
+        //         if ($barisAlergi === '') {
+        //             continue;
+        //         }
+
+        //         /*
+        //         * Format:
+        //         * Jenis Alergi: Deskripsi
+        //         */
+
+        //         $jenisNama = null;
+        //         $deskripsi = $barisAlergi;
+
+        //         if (str_contains($barisAlergi, ':')) {
+
+        //             [$jenisNama, $deskripsi] = explode(
+        //                 ':',
+        //                 $barisAlergi,
+        //                 2
+        //             );
+
+        //             $jenisNama = trim($jenisNama);
+        //             $deskripsi = trim($deskripsi);
+        //         }
+
+        //         if ($deskripsi === '') {
+        //             continue;
+        //         }
+
+        //         /*
+        //         * Cari ID jenis alergi berdasarkan referensi.
+        //         */
+
+        //         $jenisId = null;
+
+        //         if ($jenisNama !== null && $jenisNama !== '') {
+
+        //             $jenisId = DB::table('master.referensi')
+        //                 ->where('JENIS', 180)
+        //                 ->where('STATUS', 1)
+        //                 ->whereRaw(
+        //                     'LOWER(TRIM(DESKRIPSI)) = ?',
+        //                     [mb_strtolower($jenisNama)]
+        //                 )
+        //                 ->value('ID');
+        //         }
+
+        //         DB::table('medicalrecord.riwayat_alergi')
+        //             ->insert([
+        //                 'KUNJUNGAN' => $kunjungan,
+        //                 'JENIS' => $jenisId,
+        //                 'DESKRIPSI' => $deskripsi,
+        //                 'KODE_REFERENSI' => null,
+        //                 'TANGGAL' => $now,
+        //                 'OLEH' => $userId,
+        //                 'STATUS' => 1,
+        //             ]);
+        //     }
+        // }
+    }
+
+    /**
      * ==========================================================
      * SIMPAN DATA / FINALISASI RESUME MEDIS
      * ==========================================================
@@ -2213,6 +2465,9 @@ class ResumeRanapController extends Controller
             'ra' => 'nullable|string',
             'pemeriksaan_fisik' => 'nullable|string',
 
+            'diagnosis_items' => 'nullable|string',
+            'prosedur_items' => 'nullable|string',
+
             'diagnosa_utama' => 'nullable|string',
             'diagnosa_sekunder' => 'nullable|string',
             'diagnosa_dokter_icd10' => 'nullable|string',
@@ -2242,6 +2497,32 @@ class ResumeRanapController extends Controller
 
         $finalisasi = $request->boolean('finalisasi');
 
+        $diagnosisItems = [];
+        $prosedurItems = [];
+
+        if ($finalisasi) {
+
+            $diagnosisItems = json_decode(
+                $request->input('diagnosis_items', '[]'),
+                true
+            );
+
+            $prosedurItems = json_decode(
+                $request->input('prosedur_items', '[]'),
+                true
+            );
+
+            if (
+                !is_array($diagnosisItems)
+                || !is_array($prosedurItems)
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Format data diagnosis atau prosedur tidak valid.',
+                ], 422);
+            }
+        }
+
         $now = Carbon::now('Asia/Jakarta');
 
         /*
@@ -2255,89 +2536,27 @@ class ResumeRanapController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | AMBIL DIAGNOSA DAN TINDAKAN DARI ADDON PENGKAJIAN
+        | FIELD SNAPSHOT DIAGNOSIS DAN PROSEDUR
         |--------------------------------------------------------------------------
+        |
+        | Lima kolom ini tidak boleh ikut diperbarui ketika simpan biasa.
+        | Snapshot hanya diperbarui ketika finalisasi.
+        |
         */
 
-        $addOn = app(AddOnPengkajianController::class);
+        $snapshotFields = [
+            'diagnosa_utama',
+            'diagnosa_sekunder',
+            'diagnosa_dokter_icd10',
+            'diagnosa_perawat',
+            'diagnosa_dokter_icd9',
+        ];
 
-        // Ambil data ICD-10
-        $responseDiagnosis = $addOn->getDiagnosis($kunjungan);
-        $diagnosisRows = $responseDiagnosis->getData(true);
-
-        // Ambil data ICD-9-CM
-        $responseProsedur = $addOn->getProsedur($kunjungan);
-        $prosedurRows = $responseProsedur->getData(true);
-
-        // Pastikan hasil berupa array
-        $diagnosisRows = is_array($diagnosisRows) ? $diagnosisRows : [];
-        $prosedurRows = is_array($prosedurRows) ? $prosedurRows : [];
-
-        // Pisahkan diagnosis utama dan sekunder
-        $diagnosisUtama = [];
-        $diagnosisSekunder = [];
-        $diagnosisSemua = [];
-
-        foreach ($diagnosisRows as $row) {
-            $nama = trim(
-                $row['DIAGNOSA']
-                ?? $row['NAMA_DIAGNOSA']
-                ?? ''
-            );
-
-            $kode = trim($row['KODE_DIAGNOSA'] ?? '');
-
-            if ($nama === '') {
-                continue;
-            }
-
-            $teks = $kode !== ''
-                ? "{$kode} - {$nama}"
-                : $nama;
-
-            $diagnosisSemua[] = $teks;
-
-            if (($row['UTAMA'] ?? '') === 'UTAMA') {
-                $diagnosisUtama[] = $teks;
-            } else {
-                $diagnosisSekunder[] = $teks;
-            }
+        // Keluarkan field snapshot dari payload utama.
+        // Tujuannya agar simpan biasa tidak mengosongkan snapshot sebelumnya.
+        foreach ($snapshotFields as $field) {
+            unset($payload[$field]);
         }
-
-        // Susun daftar tindakan
-        $daftarProsedur = [];
-
-        foreach ($prosedurRows as $row) {
-            $nama = trim(
-                $row['TINDAKAN']
-                ?? $row['NAMA_TINDAKAN']
-                ?? ''
-            );
-
-            $kode = trim($row['KODE_TINDAKAN'] ?? '');
-
-            if ($nama === '') {
-                continue;
-            }
-
-            $daftarProsedur[] = $kode !== ''
-                ? "{$kode} - {$nama}"
-                : $nama;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | ISI FIELD LAMA UNTUK KOMPATIBILITAS TEMPLATE DOCX
-        |--------------------------------------------------------------------------
-        */
-
-        $payload['diagnosa_utama'] = implode("\n", $diagnosisUtama);
-        $payload['diagnosa_sekunder'] = implode("\n", $diagnosisSekunder);
-        $payload['diagnosa_dokter_icd10'] = implode("\n", $diagnosisSemua);
-
-        // Kedua field tindakan lama tetap disediakan untuk placeholder DOCX.
-        $payload['diagnosa_perawat'] = implode("\n", $daftarProsedur);
-        $payload['diagnosa_dokter_icd9'] = implode("\n", $daftarProsedur);
 
         try {
 
@@ -2346,7 +2565,9 @@ class ResumeRanapController extends Controller
                 $payload,
                 $finalisasi,
                 $now,
-                $userId
+                $userId,
+                $diagnosisItems,
+                $prosedurItems
             ) {
 
                 /*
@@ -2366,6 +2587,369 @@ class ResumeRanapController extends Controller
                  */
                 if ($record && (int) $record->final === 1) {
                     return 'locked';
+                }
+
+                /*
+                |--------------------------------------------------------------------------
+                | FINALISASI DIAGNOSIS DAN PROSEDUR
+                |--------------------------------------------------------------------------
+                |
+                | Semua perubahan diagnosis dan prosedur baru disimpan ketika finalisasi.
+                |
+                | Alur:
+                | 1. Ambil NOPEN berdasarkan KUNJUNGAN.
+                | 2. Sinkronisasi diagnosis.
+                | 3. Sinkronisasi prosedur.
+                | 4. Ambil kembali data terbaru melalui AddOnPengkajianController.
+                | 5. Susun snapshot Resume Ranap.
+                |
+                */
+
+                if ($finalisasi) {
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 1. AMBIL NOPEN
+                    |--------------------------------------------------------------------------
+                    */
+
+                    $nopen = DB::table('pendaftaran.kunjungan')
+                        ->where('NOMOR', $kunjungan)
+                        ->value('NOPEN');
+
+                    if (!$nopen) {
+                        throw new \RuntimeException(
+                            'NOPEN kunjungan tidak ditemukan.'
+                        );
+                    }
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 2. SINKRONISASI DIAGNOSIS ICD-10
+                    |--------------------------------------------------------------------------
+                    */
+
+                    $diagnosisIds = [];
+
+                    foreach ($diagnosisItems as $item) {
+
+                        if (!is_array($item)) {
+                            continue;
+                        }
+
+                        // Diagnosis baru ditandai is_new = true.
+                        if (!empty($item['is_new'])) {
+
+                            $diagnosa = trim($item['DIAGNOSA'] ?? '');
+
+                            if ($diagnosa === '') {
+                                continue;
+                            }
+
+                            $newId = DB::table('medicalrecord.diagnosa')
+                                ->insertGetId([
+
+                                    'NOPEN' => $nopen,
+
+                                    'UTAMA' => !empty($item['UTAMA']) ? 1 : 0,
+
+                                    'DIAGNOSA' => $diagnosa,
+
+                                    'KODE' => '',
+
+                                    'INACBG' => 1,
+
+                                    'BARU' => 1,
+
+                                    'INA_GROUPER' => 1,
+
+                                    'DIAGNOSA_OLEH' => $userId,
+
+                                    'OLEH' => $userId,
+
+                                    'DIAGNOSA_TANGGAL' => $now,
+
+                                    'TANGGAL' => $now,
+
+                                    'STATUS' => 1,
+                                ]);
+
+                            $diagnosisIds[] = $newId;
+
+                        } else {
+
+                            // Diagnosis lama tetap dipertahankan.
+                            $id = $item['ID'] ?? null;
+
+                            if ($id) {
+                                $diagnosisIds[] = (int) $id;
+                            }
+                        }
+                    }
+
+                    /*
+                    * Nonaktifkan diagnosis lama yang dihapus dari daftar sementara.
+                    * Hanya diagnosis milik NOPEN ini yang diproses.
+                    */
+
+                    $queryDiagnosis = DB::table('medicalrecord.diagnosa')
+                        ->where('NOPEN', $nopen)
+                        ->where('STATUS', 1);
+
+                    if (!empty($diagnosisIds)) {
+                        $queryDiagnosis->whereNotIn('ID', $diagnosisIds);
+                    }
+
+                    $queryDiagnosis->update([
+                        'STATUS' => 0,
+                    ]);
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 3. SINKRONISASI PROSEDUR ICD-9-CM
+                    |--------------------------------------------------------------------------
+                    */
+
+                    $prosedurIds = [];
+
+                    foreach ($prosedurItems as $item) {
+
+                        if (!is_array($item)) {
+                            continue;
+                        }
+
+                        // Prosedur baru ditandai is_new = true.
+                        if (!empty($item['is_new'])) {
+
+                            $tindakan = trim($item['TINDAKAN'] ?? '');
+
+                            if ($tindakan === '') {
+                                continue;
+                            }
+
+                            $newId = DB::table('medicalrecord.prosedur')
+                                ->insertGetId([
+
+                                    'NOPEN' => $nopen,
+
+                                    'TINDAKAN' => $tindakan,
+
+                                    'KODE' => '',
+
+                                    'SNOMED_CT_ID' => '',
+
+                                    'INACBG' => 1,
+
+                                    'MULTIPLICITY' => 1,
+
+                                    'TINDAKAN_OLEH' => $userId,
+
+                                    'OLEH' => $userId,
+
+                                    'TINDAKAN_TANGGAL' => $now,
+
+                                    'TANGGAL' => $now,
+
+                                    'STATUS' => 1,
+
+                                    'INA_GROUPER' => 1,
+                                ]);
+
+                            $prosedurIds[] = $newId;
+
+                        } else {
+
+                            // Prosedur lama tetap dipertahankan.
+                            $id = $item['ID'] ?? null;
+
+                            if ($id) {
+                                $prosedurIds[] = (int) $id;
+                            }
+                        }
+                    }
+
+                    /*
+                    * Nonaktifkan prosedur lama yang dihapus dari daftar sementara.
+                    */
+
+                    $queryProsedur = DB::table('medicalrecord.prosedur')
+                        ->where('NOPEN', $nopen)
+                        ->where('STATUS', 1);
+
+                    if (!empty($prosedurIds)) {
+                        $queryProsedur->whereNotIn('ID', $prosedurIds);
+                    }
+
+                    $queryProsedur->update([
+                        'STATUS' => 0,
+                    ]);
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 4. AMBIL DATA TERBARU DARI ADDON PENGKAJIAN
+                    |--------------------------------------------------------------------------
+                    */
+
+                    $addOn = app(AddOnPengkajianController::class);
+
+                    $responseDiagnosis = $addOn->getDiagnosis($kunjungan);
+
+                    if (
+                        !$responseDiagnosis instanceof \Illuminate\Http\JsonResponse
+                        || $responseDiagnosis->getStatusCode() >= 400
+                    ) {
+                        throw new \RuntimeException(
+                            'Gagal mengambil data diagnosis ICD-10.'
+                        );
+                    }
+
+                    $diagnosisRows = $responseDiagnosis->getData(true);
+
+                    $responseProsedur = $addOn->getProsedur($kunjungan);
+
+                    if (
+                        !$responseProsedur instanceof \Illuminate\Http\JsonResponse
+                        || $responseProsedur->getStatusCode() >= 400
+                    ) {
+                        throw new \RuntimeException(
+                            'Gagal mengambil data prosedur ICD-9-CM.'
+                        );
+                    }
+
+                    $prosedurRows = $responseProsedur->getData(true);
+
+                    if (
+                        !is_array($diagnosisRows)
+                        || !is_array($prosedurRows)
+                    ) {
+                        throw new \RuntimeException(
+                            'Format data diagnosis atau prosedur tidak valid.'
+                        );
+                    }
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 5. SUSUN SNAPSHOT DIAGNOSIS
+                    |--------------------------------------------------------------------------
+                    */
+
+                    $diagnosisUtama = [];
+                    $diagnosisSekunder = [];
+
+                    $diagnosisDokterICD10 = [];
+
+                    foreach ($diagnosisRows as $row) {
+
+                        if (!is_array($row)) {
+                            continue;
+                        }
+
+                        /*
+                        * Nama ICD-10 diambil dari NAMA_DIAGNOSA.
+                        * Bukan dari DIAGNOSA.
+                        */
+
+                        $namaICD = trim($row['NAMA_DIAGNOSA'] ?? '');
+
+                        $diagnosaDokter = trim($row['DIAGNOSA'] ?? '');
+
+                        $kode = trim($row['KODE_DIAGNOSA'] ?? '');
+
+                        /*
+                        * DIAGNOSA_UTAMA dan DIAGNOSA_SEKUNDER:
+                        * KODE_DIAGNOSA - NAMA_DIAGNOSA
+                        */
+
+                        if ($namaICD !== '') {
+
+                            $teksICD = $kode !== ''
+                                ? "{$kode} - {$namaICD}"
+                                : $namaICD;
+
+                            if (($row['UTAMA'] ?? '') === 'UTAMA') {
+
+                                $diagnosisUtama[] = $teksICD;
+
+                            } else {
+
+                                $diagnosisSekunder[] = $teksICD;
+                            }
+                        }
+
+                        /*
+                        * DIAGNOSA_DOKTER_ICD10:
+                        * Mengambil DIAGNOSA asli dari medicalrecord.diagnosa.
+                        */
+
+                        if ($diagnosaDokter !== '') {
+                            $diagnosisDokterICD10[] = $diagnosaDokter;
+                        }
+                    }
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 6. SUSUN SNAPSHOT PROSEDUR
+                    |--------------------------------------------------------------------------
+                    */
+
+                    $diagnosaPerawat = [];
+                    $diagnosaDokterICD9 = [];
+
+                    foreach ($prosedurRows as $row) {
+
+                        if (!is_array($row)) {
+                            continue;
+                        }
+
+                        $namaICD = trim($row['NAMA_TINDAKAN'] ?? '');
+
+                        $tindakanDokter = trim($row['TINDAKAN'] ?? '');
+
+                        $kode = trim($row['KODE_TINDAKAN'] ?? '');
+
+                        /*
+                        * DIAGNOSA_PERAWAT:
+                        * KODE_TINDAKAN - NAMA_TINDAKAN
+                        */
+
+                        if ($namaICD !== '') {
+
+                            $diagnosaPerawat[] = $kode !== ''
+                                ? "{$kode} - {$namaICD}"
+                                : $namaICD;
+                        }
+
+                        /*
+                        * DIAGNOSA_DOKTER_ICD9:
+                        * Mengambil TINDAKAN asli dari medicalrecord.prosedur.
+                        */
+
+                        if ($tindakanDokter !== '') {
+                            $diagnosaDokterICD9[] = $tindakanDokter;
+                        }
+                    }
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 7. SIMPAN LIMA SNAPSHOT KE RESUME RANAP
+                    |--------------------------------------------------------------------------
+                    */
+
+                    $payload['diagnosa_utama'] = implode("\n", $diagnosisUtama);
+
+                    $payload['diagnosa_sekunder'] = implode("\n", $diagnosisSekunder);
+
+                    $payload['diagnosa_perawat'] = implode("\n", $diagnosaPerawat);
+
+                    $payload['diagnosa_dokter_icd10'] = implode(
+                        "\n",
+                        $diagnosisDokterICD10
+                    );
+
+                    $payload['diagnosa_dokter_icd9'] = implode(
+                        "\n",
+                        $diagnosaDokterICD9
+                    );
                 }
 
                 /*
@@ -2406,6 +2990,32 @@ class ResumeRanapController extends Controller
                         ->update($saveData);
                 }
 
+                /*
+                |--------------------------------------------------------------------------
+                | SINKRONISASI MEDICAL RECORD
+                |--------------------------------------------------------------------------
+                | Nomor kunjungan yang digunakan adalah kunjungan utama
+                | Rawat Inap yang sedang dibuka.
+                */
+
+                $nopenUtama = DB::table('pendaftaran.kunjungan')
+                    ->where('NOMOR', $kunjungan)
+                    ->value('NOPEN');
+
+                if (!$nopenUtama) {
+                    throw new \RuntimeException(
+                        'NOPEN Rawat Inap utama tidak ditemukan.'
+                    );
+                }
+
+                $this->sinkronisasiMedicalRecord(
+                    (string) $kunjungan,
+                    (string) $nopenUtama,
+                    $payload,
+                    (int) $userId,
+                    $now
+                );
+
                 return 'success';
             });
 
@@ -2428,15 +3038,56 @@ class ResumeRanapController extends Controller
                 ], 423);
             }
 
+            // ======================================================
+            // INFORMASI PETUGAS FINALISASI
+            // ======================================================
+
+            $olehNama = null;
+
+            if ($finalisasi) {
+
+                $nip = DB::table('aplikasi.pengguna')
+                    ->where('ID', $userId)
+                    ->where('STATUS', 1)
+                    ->value('NIP');
+
+                if ($nip) {
+                    $olehNama = DB::table('master.pegawai')
+                        ->where('NIP', $nip)
+                        ->selectRaw(
+                            'master.getNamaLengkapPegawai(NIP) AS NAMA'
+                        )
+                        ->value('NAMA');
+                }
+            }
+
+            // ======================================================
+            // RESPONSE
+            // ======================================================
+
             return response()->json([
                 'success' => true,
+
                 'message' => $finalisasi
                     ? 'Resume Medis berhasil difinalisasi.'
                     : 'Data Resume Medis berhasil disimpan.',
 
                 'data' => [
                     'kunjungan' => $kunjungan,
+
                     'status_final' => $finalisasi ? 1 : 0,
+
+                    'oleh' => $finalisasi ? $userId : null,
+
+                    'oleh_nama' => $olehNama,
+
+                    'tgl_difinal' => $finalisasi
+                        ? $now->toDateTimeString()
+                        : null,
+
+                    'tgl_difinal_text' => $finalisasi
+                        ? $now->copy()->timezone('Asia/Jakarta')->format('d-m-Y H:i') . ' WIB'
+                        : null,
                 ],
             ]);
 

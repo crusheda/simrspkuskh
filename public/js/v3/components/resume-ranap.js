@@ -626,6 +626,870 @@
         const csrfToken = $('meta[name="csrf-token"]').attr('content');
 
         // ======================================================
+        // RPM - AUTOCOMPLETE OBAT
+        // ======================================================
+        const $inputObat = $form.find('#rpo_nama_obat');
+
+        let autocompleteObat = null;
+
+        function initAutocompleteObat() {
+
+            if (!$inputObat.length) {
+                return;
+            }
+
+            // Hindari inisialisasi berulang
+            if (autocompleteObat) {
+                return;
+            }
+
+            autocompleteObat = new autoComplete({
+
+                selector: '#rpo_nama_obat',
+
+                placeHolder: 'Cari nama obat...',
+
+                threshold: 2,
+
+                debounce: 300,
+
+                data: {
+
+                    src: async function (query) {
+
+                        try {
+
+                            return await $.ajax({
+
+                                url: '/api/v2/emr/pengkajian/riwayat_pemberian_obat/obat',
+
+                                type: 'GET',
+
+                                dataType: 'json',
+
+                                data: {
+                                    q: query
+                                }
+
+                            });
+
+                        } catch (error) {
+
+                            console.error(
+                                '[Resume Ranap] Gagal mengambil data obat:',
+                                error
+                            );
+
+                            return [];
+                        }
+                    },
+
+                    keys: ['nama'],
+
+                    cache: false
+                },
+
+                resultsList: {
+
+                    maxResults: 15,
+
+                    noResults: true
+                },
+
+                resultItem: {
+
+                    highlight: true,
+
+                    element: function (item, data) {
+
+                        const obat = data.value;
+
+                        $(item)
+                            .empty()
+                            .append(
+
+                                $('<strong>')
+                                    .text(obat.nama),
+
+                                $('<small>')
+                                    .addClass('d-block text-muted')
+                                    .text(
+                                        `Kategori: ${obat.kategori ?? '-'} | ` +
+                                        `Satuan: ${obat.ket_satuan ?? '-'} ` +
+                                        `${obat.satuan ? '(' + obat.satuan + ')' : ''}`
+                                    )
+                            );
+                    }
+                },
+
+                events: {
+
+                    input: {
+
+                        selection: function (event) {
+
+                            const obat = event.detail.selection.value;
+
+                            $inputObat.val(obat.nama);
+
+                        }
+                    }
+                }
+            });
+        }
+
+        // Inisialisasi autocomplete
+        initAutocompleteObat();
+
+        // ==========================================================
+        // RIWAYAT PENGOBATAN MEDIS (RPM)
+        // ==========================================================
+
+        const rpmUrl =
+            `/api/v2/emr/pengkajian/riwayat_pemberian_obat/${encodedVisit}`;
+
+        const $obatInput = $form.find('#rpo_nama_obat');
+        const $obatBody = $form.find('#tblObatBody');
+
+        const $btnTambahObat = $form.find('#btnTambahObat');
+        const $btnRefreshObat = $form.find('#btnRefreshObat');
+
+        let rpmRows = [];
+        let rpmLoading = false;
+        let rpmSaving = false;
+
+        // ----------------------------------------------------------
+        // RENDER EMPTY RPM
+        // ----------------------------------------------------------
+
+        function renderEmptyObat(message = 'Belum ada riwayat pengobatan medis') {
+
+            $obatBody.html(`
+                <tr>
+                    <td colspan="3" class="text-center text-body-secondary py-3">
+                        ${message}
+                    </td>
+                </tr>
+            `);
+        }
+
+        // ----------------------------------------------------------
+        // RENDER RPM
+        // ----------------------------------------------------------
+
+        function renderObat(data = []) {
+
+            rpmRows = Array.isArray(data) ? data : [];
+
+            if (!rpmRows.length) {
+                renderEmptyObat();
+                return;
+            }
+
+            $obatBody.empty();
+
+            rpmRows.forEach((item, index) => {
+
+                const $row = $('<tr>');
+
+                $('<td>')
+                    .addClass('text-center')
+                    .text(index + 1)
+                    .appendTo($row);
+
+                $('<td>')
+                    .text(item.OBAT || '-')
+                    .appendTo($row);
+
+                const $action = $('<td>')
+                    .addClass('text-center');
+
+                const $deleteButton = $('<button>', {
+                    type: 'button',
+                    class: 'btn btn-sm btn-subtle-danger btn-hapus-resume-obat',
+                    title: 'Hapus Obat',
+                    'data-id': item.ID
+                }).html('<i class="ri-delete-bin-line"></i>');
+
+                $action.append($deleteButton);
+
+                $row.append($action);
+
+                $obatBody.append($row);
+            });
+        }
+
+        // ----------------------------------------------------------
+        // LOAD RPM
+        // ----------------------------------------------------------
+
+        async function loadRiwayatObat() {
+
+            if (rpmLoading) return;
+
+            rpmLoading = true;
+
+            $obatBody.html(`
+                <tr>
+                    <td colspan="3" class="text-center py-3">
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                        Memuat riwayat pengobatan...
+                    </td>
+                </tr>
+            `);
+
+            try {
+
+                const response = await $.ajax({
+                    url: rpmUrl,
+                    type: 'GET',
+                    dataType: 'json',
+                    cache: false
+                });
+
+                renderObat(response);
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal memuat RPM:',
+                    xhr.responseText || xhr
+                );
+
+                renderEmptyObat('Gagal memuat riwayat pengobatan');
+
+                notify(
+                    'error',
+                    'Gagal Memuat RPM',
+                    xhr.responseJSON?.message ||
+                        'Riwayat pengobatan medis gagal dimuat.'
+                );
+
+            } finally {
+
+                rpmLoading = false;
+            }
+        }
+
+        // ----------------------------------------------------------
+        // TAMBAH RPM
+        // ----------------------------------------------------------
+
+        async function tambahRiwayatObat() {
+
+            if (
+                isLoading ||
+                isSaving ||
+                isFinal ||
+                isMutationBlocked ||
+                rpmSaving
+            ) {
+                return;
+            }
+
+            const namaObat = ($obatInput.val() || '').trim();
+
+            if (!namaObat) {
+
+                notify(
+                    'warning',
+                    'Obat Belum Dipilih',
+                    'Silakan cari dan pilih nama obat terlebih dahulu.'
+                );
+
+                $obatInput.trigger('focus');
+
+                return;
+            }
+
+            rpmSaving = true;
+
+            $btnTambahObat.prop('disabled', true);
+
+            try {
+
+                await $.ajax({
+
+                    url: `${rpmUrl}/simpan`,
+
+                    type: 'POST',
+
+                    dataType: 'json',
+
+                    data: {
+                        nama_obat: namaObat,
+                        _token: csrfToken
+                    }
+
+                });
+
+                $obatInput.val('');
+
+                await loadRiwayatObat();
+
+                // Sinkronkan snapshot RPM ke resume_rawat_inap.
+                await simpanData(false);
+
+                notify(
+                    'success',
+                    'Obat Ditambahkan',
+                    'Riwayat pengobatan medis berhasil disimpan.'
+                );
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal menyimpan RPM:',
+                    xhr.responseText || xhr
+                );
+
+                notify(
+                    'error',
+                    'Gagal Menyimpan Obat',
+                    xhr.responseJSON?.message ||
+                        xhr.responseJSON?.errors?.nama_obat?.[0] ||
+                        'Riwayat pengobatan medis gagal disimpan.'
+                );
+
+            } finally {
+
+                rpmSaving = false;
+
+                $btnTambahObat.prop(
+                    'disabled',
+                    isFinal || isMutationBlocked
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // HAPUS RPM
+        // ----------------------------------------------------------
+
+        async function hapusRiwayatObat(id) {
+
+            if (
+                isLoading ||
+                isSaving ||
+                isFinal ||
+                isMutationBlocked ||
+                !id
+            ) {
+                return;
+            }
+
+            const confirmed = await confirmAction(
+                'Hapus Riwayat Obat?',
+                'Data riwayat pengobatan medis ini akan dihapus.',
+                'Ya, Hapus'
+            );
+
+            if (!confirmed) return;
+
+            try {
+
+                await $.ajax({
+
+                    url: `${rpmUrl}/hapus/${encodeURIComponent(id)}`,
+
+                    type: 'DELETE',
+
+                    dataType: 'json',
+
+                    data: {
+                        _token: csrfToken
+                    }
+
+                });
+
+                await loadRiwayatObat();
+
+                await simpanData(false);
+
+                notify(
+                    'success',
+                    'Obat Dihapus',
+                    'Riwayat pengobatan medis berhasil dihapus.'
+                );
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal menghapus RPM:',
+                    xhr.responseText || xhr
+                );
+
+                notify(
+                    'error',
+                    'Gagal Menghapus Obat',
+                    xhr.responseJSON?.message ||
+                        'Riwayat pengobatan medis gagal dihapus.'
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // EVENTS RPM
+        // ----------------------------------------------------------
+
+        $btnTambahObat
+            .off('click.resumeRanapRPM')
+            .on('click.resumeRanapRPM', function () {
+                tambahRiwayatObat();
+            });
+
+        $btnRefreshObat
+            .off('click.resumeRanapRPM')
+            .on('click.resumeRanapRPM', function () {
+                loadRiwayatObat();
+            });
+
+        $obatInput
+            .off('keydown.resumeRanapRPM')
+            .on('keydown.resumeRanapRPM', function (event) {
+
+                if (event.key === 'Enter') {
+
+                    event.preventDefault();
+
+                    tambahRiwayatObat();
+                }
+            });
+
+        $form
+            .off('click.resumeRanapRPM', '.btn-hapus-resume-obat')
+            .on(
+                'click.resumeRanapRPM',
+                '.btn-hapus-resume-obat',
+                function () {
+
+                    const id = $(this).data('id');
+
+                    hapusRiwayatObat(id);
+                }
+            );
+
+        // ==========================================================
+        // RIWAYAT ALERGI (RA)
+        // ==========================================================
+
+        const raUrl =
+            `/api/v2/emr/pengkajian/riwayat_alergi/${encodedVisit}`;
+
+        const $raJenis = $form.find('#riwy_alergi_jenis');
+        const $raDeskripsi = $form.find('#riwy_alergi_deskripsi');
+
+        const $raBody = $form.find('#tblAlergiBody');
+
+        const $raStatus = $form.find('[name="ra_status"]');
+
+        const $btnTambahAlergi = $form.find('#btnTambahAlergi');
+        const $btnRefreshAlergi = $form.find('#btnRefreshAlergi');
+
+        let raRows = [];
+        let raReferensi = [];
+
+        let raLoading = false;
+        let raSaving = false;
+
+        // ----------------------------------------------------------
+        // EMPTY STATE
+        // ----------------------------------------------------------
+
+        function renderEmptyAlergi(message = 'Belum ada riwayat alergi') {
+
+            $raBody.html(`
+                <tr>
+                    <td colspan="5" class="text-center text-body-secondary py-3">
+                        ${message}
+                    </td>
+                </tr>
+            `);
+        }
+
+        // ----------------------------------------------------------
+        // LOAD REFERENSI JENIS ALERGI
+        // ----------------------------------------------------------
+
+        function renderReferensiAlergi(data = []) {
+
+            raReferensi = Array.isArray(data) ? data : [];
+
+            const selectedValue = $raJenis.val();
+
+            $raJenis.empty();
+
+            $raJenis.append(
+                $('<option>', {
+                    value: '',
+                    text: 'Pilih Jenis Alergi'
+                })
+            );
+
+            raReferensi.forEach(item => {
+
+                $raJenis.append(
+                    $('<option>', {
+                        value: item.ID,
+                        text: item.DESKRIPSI
+                    })
+                );
+
+            });
+
+            if (selectedValue) {
+                $raJenis.val(selectedValue);
+            }
+        }
+
+        // ----------------------------------------------------------
+        // RENDER ALERGI
+        // ----------------------------------------------------------
+
+        function renderAlergi(data = []) {
+
+            raRows = Array.isArray(data) ? data : [];
+
+            if (!raRows.length) {
+
+                renderEmptyAlergi();
+
+                return;
+            }
+
+            $raBody.empty();
+
+            raRows.forEach((item, index) => {
+
+                const $row = $('<tr>');
+
+                $('<td>')
+                    .addClass('text-center')
+                    .text(index + 1)
+                    .appendTo($row);
+
+                $('<td>')
+                    .text(item.JENIS_ALERGI || '-')
+                    .appendTo($row);
+
+                $('<td>')
+                    .text(item.DESKRIPSI || '-')
+                    .appendTo($row);
+
+                $('<td>')
+                    .text(item.NAMA_RUANGAN || '-')
+                    .appendTo($row);
+
+                $('<td>')
+                    .addClass('text-center')
+                    .text(
+                        item.TANGGAL
+                            ? moment(item.TANGGAL).format('DD-MM-YYYY HH:mm')
+                            : '-'
+                    )
+                    .appendTo($row);
+
+                const $action = $('<td>')
+                    .addClass('text-center');
+
+                const $deleteButton = $('<button>', {
+                    type: 'button',
+                    class: 'btn btn-sm btn-subtle-danger btn-hapus-resume-alergi',
+                    title: 'Hapus Riwayat Alergi',
+                    'data-id': item.ID
+                }).html('<i class="ri-delete-bin-line"></i>');
+
+                $action.append($deleteButton);
+
+                $row.append($action);
+
+                $raBody.append($row);
+            });
+        }
+
+        // ----------------------------------------------------------
+        // UPDATE RADIO STATUS
+        // ----------------------------------------------------------
+
+        function updateStatusAlergi() {
+
+            const adaAlergi = raRows.length > 0;
+
+            $raStatus
+                .filter('[value="1"]')
+                .prop('checked', adaAlergi);
+
+            $raStatus
+                .filter('[value="0"]')
+                .prop('checked', !adaAlergi);
+        }
+
+        // ----------------------------------------------------------
+        // LOAD RIWAYAT ALERGI
+        // ----------------------------------------------------------
+
+        async function loadRiwayatAlergi() {
+
+            if (raLoading) return;
+
+            raLoading = true;
+
+            $raBody.html(`
+                <tr>
+                    <td colspan="6" class="text-center py-3">
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                        Memuat riwayat alergi...
+                    </td>
+                </tr>
+            `);
+
+            try {
+
+                const response = await $.ajax({
+
+                    url: raUrl,
+
+                    type: 'GET',
+
+                    dataType: 'json',
+
+                    cache: false
+
+                });
+
+                renderReferensiAlergi(response.ref_riw_alergi || []);
+
+                renderAlergi(response.riw_alergi || []);
+
+                updateStatusAlergi();
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal memuat RA:',
+                    xhr.responseText || xhr
+                );
+
+                renderEmptyAlergi('Gagal memuat riwayat alergi');
+
+                notify(
+                    'error',
+                    'Gagal Memuat Alergi',
+                    xhr.responseJSON?.message ||
+                        'Riwayat alergi pasien gagal dimuat.'
+                );
+
+            } finally {
+
+                raLoading = false;
+            }
+        }
+
+        // ----------------------------------------------------------
+        // TAMBAH RIWAYAT ALERGI
+        // ----------------------------------------------------------
+
+        async function tambahRiwayatAlergi() {
+
+            if (
+                isLoading ||
+                isSaving ||
+                isFinal ||
+                isMutationBlocked ||
+                raSaving
+            ) {
+                return;
+            }
+
+            const jenis = $raJenis.val();
+
+            const deskripsi = ($raDeskripsi.val() || '').trim();
+
+            if (!jenis) {
+
+                notify(
+                    'warning',
+                    'Jenis Alergi Belum Dipilih',
+                    'Silakan pilih jenis alergi terlebih dahulu.'
+                );
+
+                $raJenis.trigger('focus');
+
+                return;
+            }
+
+            if (!deskripsi) {
+
+                notify(
+                    'warning',
+                    'Deskripsi Alergi Kosong',
+                    'Silakan masukkan deskripsi alergi.'
+                );
+
+                $raDeskripsi.trigger('focus');
+
+                return;
+            }
+
+            raSaving = true;
+
+            $btnTambahAlergi.prop('disabled', true);
+
+            try {
+
+                await $.ajax({
+
+                    url: `${raUrl}/simpan`,
+
+                    type: 'POST',
+
+                    dataType: 'json',
+
+                    data: {
+                        jenis: jenis,
+                        deskripsi: deskripsi,
+                        _token: csrfToken
+                    }
+
+                });
+
+                $raJenis.val('');
+
+                $raDeskripsi.val('');
+
+                await loadRiwayatAlergi();
+
+                notify(
+                    'success',
+                    'Alergi Ditambahkan',
+                    'Riwayat alergi berhasil disimpan.'
+                );
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal menyimpan RA:',
+                    xhr.responseText || xhr
+                );
+
+                notify(
+                    'error',
+                    'Gagal Menyimpan Alergi',
+                    xhr.responseJSON?.message ||
+                        xhr.responseJSON?.errors?.jenis?.[0] ||
+                        xhr.responseJSON?.errors?.deskripsi?.[0] ||
+                        'Riwayat alergi gagal disimpan.'
+                );
+
+            } finally {
+
+                raSaving = false;
+
+                $btnTambahAlergi.prop(
+                    'disabled',
+                    isFinal || isMutationBlocked
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // HAPUS RIWAYAT ALERGI
+        // ----------------------------------------------------------
+
+        async function hapusRiwayatAlergi(id) {
+
+            if (
+                isLoading ||
+                isSaving ||
+                isFinal ||
+                isMutationBlocked ||
+                !id
+            ) {
+                return;
+            }
+
+            const confirmed = await confirmAction(
+                'Hapus Riwayat Alergi?',
+                'Data riwayat alergi yang dipilih akan dinonaktifkan.',
+                'Ya, Hapus'
+            );
+
+            if (!confirmed) return;
+
+            try {
+
+                await $.ajax({
+
+                    url: `${raUrl}/hapus/${encodeURIComponent(id)}`,
+
+                    type: 'DELETE',
+
+                    dataType: 'json',
+
+                    data: {
+                        _token: csrfToken
+                    }
+
+                });
+
+                await loadRiwayatAlergi();
+
+                await simpanData(false);
+
+                notify(
+                    'success',
+                    'Alergi Dihapus',
+                    'Riwayat alergi berhasil dihapus.'
+                );
+
+            } catch (xhr) {
+
+                console.error(
+                    '[Resume Ranap] Gagal menghapus RA:',
+                    xhr.responseText || xhr
+                );
+
+                notify(
+                    'error',
+                    'Gagal Menghapus Alergi',
+                    xhr.responseJSON?.message ||
+                        'Riwayat alergi gagal dihapus.'
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // EVENTS RA
+        // ----------------------------------------------------------
+
+        $btnTambahAlergi
+            .off('click.resumeRanapRA')
+            .on('click.resumeRanapRA', function () {
+
+                tambahRiwayatAlergi();
+            });
+
+        $btnRefreshAlergi
+            .off('click.resumeRanapRA')
+            .on('click.resumeRanapRA', function () {
+
+                loadRiwayatAlergi();
+            });
+
+        $form
+            .off('click.resumeRanapRA', '.btn-hapus-resume-alergi')
+            .on(
+                'click.resumeRanapRA',
+                '.btn-hapus-resume-alergi',
+                function () {
+
+                    const id = $(this).data('id');
+
+                    hapusRiwayatAlergi(id);
+                }
+            );
+
+        // ======================================================
         // ENDPOINT DIAGNOSIS ICD-10 DAN PROSEDUR ICD-9-CM
         // ======================================================
         const diagnosisUrl = `/api/v2/emr/resume/ranap/${encodedVisit}/diagnosis`;
@@ -653,9 +1517,11 @@
         // ==========================================================
         // DIAGNOSIS ICD-10 - RESUME RANAP
         // ==========================================================
-
         let diagnosisRows = [];
         let diagnosisRequestSequence = 0;
+
+        let diagnosisPendingChanges = false;
+        let prosedurPendingChanges = false;
 
         // ----------------------------------------------------------
         // EMPTY STATE DIAGNOSIS
@@ -854,73 +1720,51 @@
 
             const utama = $diagnosisUtama.is(':checked') ? 1 : 0;
 
-            $btnTambahDiagnosis.prop('disabled', true);
-
-            try {
-
-                const response = await $.ajax({
-                    url: `${diagnosisUrl}/simpan`,
-                    type: 'POST',
-                    dataType: 'json',
-                    headers: {
-                        'X-CSRF-TOKEN': csrfToken
-                    },
-                    data: {
-                        diagnosa: diagnosis,
-                        utama: utama
-                    }
-                });
-
-                $diagnosisInput.val('');
-
-                /*
-                * Refresh data dari database.
-                * Checkbox akan otomatis mengikuti status primary terbaru.
-                */
-                await loadDiagnosisResume();
+            // Cegah lebih dari satu diagnosis utama.
+            if (
+                utama === 1 &&
+                diagnosisRows.some(item =>
+                    String(item.UTAMA || '').toUpperCase() === 'UTAMA'
+                )
+            ) {
 
                 notify(
-                    'success',
-                    'Diagnosis Berhasil Ditambahkan',
-                    response.message || 'Diagnosis berhasil disimpan.'
+                    'warning',
+                    'Diagnosis Utama Sudah Ada',
+                    'Hanya boleh ada satu diagnosis utama.'
                 );
 
-                $diagnosisInput.trigger('focus');
-
-            } catch (xhr) {
-
-                console.error(
-                    '[Resume Ranap] Gagal menyimpan diagnosis:',
-                    xhr.responseText || xhr
-                );
-
-                let message = 'Diagnosis gagal disimpan.';
-
-                if (xhr.responseJSON?.errors) {
-
-                    message = Object
-                        .values(xhr.responseJSON.errors)
-                        .flat()
-                        .join('\n');
-
-                } else if (xhr.responseJSON?.message) {
-
-                    message = xhr.responseJSON.message;
-                }
-
-                notify(
-                    'error',
-                    'Gagal Menyimpan Diagnosis',
-                    message
-                );
-
-            } finally {
-
-                $btnTambahDiagnosis.prop(
-                    'disabled',
-                    isFinal || isMutationBlocked
-                );
+                return;
             }
+
+            diagnosisRows.push({
+
+                ID: `NEW_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+
+                DIAGNOSA: diagnosis,
+
+                NAMA_DIAGNOSA: '',
+
+                KODE_DIAGNOSA: '',
+
+                UTAMA: utama === 1 ? 'UTAMA' : 'SEKUNDER',
+
+                is_new: true
+            });
+
+            diagnosisPendingChanges = true;
+
+            $diagnosisInput.val('');
+
+            renderDiagnosis(diagnosisRows);
+
+            notify(
+                'success',
+                'Diagnosis Ditambahkan',
+                'Diagnosis ditambahkan ke daftar sementara. Data akan disimpan saat Finalisasi.'
+            );
+
+            $diagnosisInput.trigger('focus');
         }
 
         // ----------------------------------------------------------
@@ -938,7 +1782,7 @@
 
             const confirmed = await confirmAction(
                 'Hapus Diagnosis?',
-                'Diagnosis yang dipilih akan dihapus dari daftar Resume Medis.',
+                'Diagnosis akan dihapus dari daftar sementara dan perubahan disimpan saat Finalisasi.',
                 'Ya, Hapus'
             );
 
@@ -946,39 +1790,19 @@
                 return;
             }
 
-            try {
+            diagnosisRows = diagnosisRows.filter(item =>
+                String(item.ID) !== String(id)
+            );
 
-                const response = await $.ajax({
-                    url: `${diagnosisUrl}/hapus/${encodeURIComponent(id)}`,
-                    type: 'DELETE',
-                    dataType: 'json',
-                    headers: {
-                        'X-CSRF-TOKEN': csrfToken
-                    }
-                });
+            diagnosisPendingChanges = true;
 
-                await loadDiagnosisResume();
+            renderDiagnosis(diagnosisRows);
 
-                notify(
-                    'success',
-                    'Diagnosis Dihapus',
-                    response.message || 'Diagnosis berhasil dihapus.'
-                );
-
-            } catch (xhr) {
-
-                console.error(
-                    '[Resume Ranap] Gagal menghapus diagnosis:',
-                    xhr.responseText || xhr
-                );
-
-                notify(
-                    'error',
-                    'Gagal Menghapus Diagnosis',
-                    xhr.responseJSON?.message ||
-                        'Diagnosis gagal dihapus.'
-                );
-            }
+            notify(
+                'success',
+                'Diagnosis Dihapus',
+                'Diagnosis dihapus dari daftar sementara. Perubahan akan disimpan saat Finalisasi.'
+            );
         }
 
         // ==========================================================
@@ -1137,68 +1961,32 @@
                 return;
             }
 
-            $btnTambahProsedur.prop('disabled', true);
+            prosedurRows.push({
 
-            try {
+                ID: `NEW_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
 
-                const response = await $.ajax({
-                    url: `${prosedurUrl}/simpan`,
-                    type: 'POST',
-                    dataType: 'json',
-                    headers: {
-                        'X-CSRF-TOKEN': csrfToken
-                    },
-                    data: {
-                        tindakan: tindakan
-                    }
-                });
+                TINDAKAN: tindakan,
 
-                $prosedurInput.val('');
+                NAMA_TINDAKAN: '',
 
-                await loadProsedurResume();
+                KODE_TINDAKAN: '',
 
-                notify(
-                    'success',
-                    'Tindakan Berhasil Ditambahkan',
-                    response.message || 'Tindakan berhasil disimpan.'
-                );
+                is_new: true
+            });
 
-                $prosedurInput.trigger('focus');
+            prosedurPendingChanges = true;
 
-            } catch (xhr) {
+            $prosedurInput.val('');
 
-                console.error(
-                    '[Resume Ranap] Gagal menyimpan tindakan:',
-                    xhr.responseText || xhr
-                );
+            renderProsedur(prosedurRows);
 
-                let message = 'Tindakan gagal disimpan.';
+            notify(
+                'success',
+                'Tindakan Ditambahkan',
+                'Tindakan ditambahkan ke daftar sementara. Data akan disimpan saat Finalisasi.'
+            );
 
-                if (xhr.responseJSON?.errors) {
-
-                    message = Object
-                        .values(xhr.responseJSON.errors)
-                        .flat()
-                        .join('\n');
-
-                } else if (xhr.responseJSON?.message) {
-
-                    message = xhr.responseJSON.message;
-                }
-
-                notify(
-                    'error',
-                    'Gagal Menyimpan Tindakan',
-                    message
-                );
-
-            } finally {
-
-                $btnTambahProsedur.prop(
-                    'disabled',
-                    isFinal || isMutationBlocked
-                );
-            }
+            $prosedurInput.trigger('focus');
         }
 
         // ----------------------------------------------------------
@@ -1216,7 +2004,7 @@
 
             const confirmed = await confirmAction(
                 'Hapus Tindakan?',
-                'Tindakan yang dipilih akan dihapus dari daftar Resume Medis.',
+                'Tindakan akan dihapus dari daftar sementara dan perubahan disimpan saat Finalisasi.',
                 'Ya, Hapus'
             );
 
@@ -1224,39 +2012,19 @@
                 return;
             }
 
-            try {
+            prosedurRows = prosedurRows.filter(item =>
+                String(item.ID) !== String(id)
+            );
 
-                const response = await $.ajax({
-                    url: `${prosedurUrl}/hapus/${encodeURIComponent(id)}`,
-                    type: 'DELETE',
-                    dataType: 'json',
-                    headers: {
-                        'X-CSRF-TOKEN': csrfToken
-                    }
-                });
+            prosedurPendingChanges = true;
 
-                await loadProsedurResume();
+            renderProsedur(prosedurRows);
 
-                notify(
-                    'success',
-                    'Tindakan Dihapus',
-                    response.message || 'Tindakan berhasil dihapus.'
-                );
-
-            } catch (xhr) {
-
-                console.error(
-                    '[Resume Ranap] Gagal menghapus tindakan:',
-                    xhr.responseText || xhr
-                );
-
-                notify(
-                    'error',
-                    'Gagal Menghapus Tindakan',
-                    xhr.responseJSON?.message ||
-                        'Tindakan gagal dihapus.'
-                );
-            }
+            notify(
+                'success',
+                'Tindakan Dihapus',
+                'Tindakan dihapus dari daftar sementara. Perubahan akan disimpan saat Finalisasi.'
+            );
         }
 
         // ==========================================================
@@ -1274,9 +2042,22 @@
         // REFRESH DIAGNOSIS
         $btnRefreshDiagnosis
             .off('click.resumeRanapDiagnosis')
-            .on('click.resumeRanapDiagnosis', function () {
+            .on('click.resumeRanapDiagnosis', async function () {
 
-                loadDiagnosisResume();
+                if (diagnosisPendingChanges) {
+
+                    const confirmed = await confirmAction(
+                        'Muat Ulang Diagnosis?',
+                        'Perubahan diagnosis yang belum difinalisasi akan dibuang.',
+                        'Ya, Muat Ulang'
+                    );
+
+                    if (!confirmed) return;
+
+                    diagnosisPendingChanges = false;
+                }
+
+                await loadDiagnosisResume();
             });
 
         // ENTER UNTUK MENAMBAH DIAGNOSIS
@@ -1324,9 +2105,22 @@
         // REFRESH TINDAKAN
         $btnRefreshProsedur
             .off('click.resumeRanapProsedur')
-            .on('click.resumeRanapProsedur', function () {
+            .on('click.resumeRanapProsedur', async function () {
 
-                loadProsedurResume();
+                if (prosedurPendingChanges) {
+
+                    const confirmed = await confirmAction(
+                        'Muat Ulang Tindakan?',
+                        'Perubahan tindakan yang belum difinalisasi akan dibuang.',
+                        'Ya, Muat Ulang'
+                    );
+
+                    if (!confirmed) return;
+
+                    prosedurPendingChanges = false;
+                }
+
+                await loadProsedurResume();
             });
 
         // ENTER UNTUK MENAMBAH TINDAKAN
@@ -3094,9 +3888,86 @@
 
             const payload = {
                 ...getFormData(),
+
                 NOKUNJ: visitNumber,
+
                 finalisasi: finalisasi ? 1 : 0
             };
+
+            // ======================================================
+            // SNAPSHOT RPM DAN RA UNTUK RESUME_RAWAT_INAP
+            // ======================================================
+
+            // Data detail RPM dan RA tetap dikelola melalui endpoint
+            // AddOnPengkajianController.
+            //
+            // Namun, ringkasannya juga harus disimpan ke tabel
+            // simrspku_klaim.resume_rawat_inap untuk kebutuhan cetak PDF.
+
+            // RPM: gabungkan nama obat menjadi teks per baris.
+            // Paracetamol
+            // Amoxicillin
+            // Omeprazole
+            payload.rpm = (Array.isArray(rpmRows) ? rpmRows : [])
+                .map(item => String(item.OBAT || '').trim())
+                .filter(Boolean)
+                .filter((value, index, array) => array.indexOf(value) === index)
+                .join('\n');
+
+            // RA: gabungkan jenis alergi dan deskripsi.
+            // Makanan: Udang
+            // Obat: Amoxicillin
+            // Lainnya: Debu
+            payload.ra = (Array.isArray(raRows) ? raRows : [])
+                .map(item => {
+                    const jenis = String(item.JENIS_ALERGI || '').trim();
+                    const deskripsi = String(item.DESKRIPSI || '').trim();
+
+                    if (!deskripsi) {
+                        return '';
+                    }
+
+                    return jenis
+                        ? `${jenis}: ${deskripsi}`
+                        : deskripsi;
+                })
+                .filter(Boolean)
+                .join('\n');
+
+            // Jangan ikut menyimpan input sementara autocomplete.
+            delete payload.rpo_nama_obat;
+            delete payload.ra_jenis;
+            delete payload.ra_deskripsi;
+
+            // Diagnosis dan prosedur hanya dikirim ketika finalisasi.
+            if (finalisasi) {
+
+                payload.diagnosis_items = JSON.stringify(
+                    diagnosisRows.map(item => ({
+
+                        ID: item.ID,
+
+                        DIAGNOSA: item.DIAGNOSA || '',
+
+                        UTAMA: String(item.UTAMA || '').toUpperCase() === 'UTAMA'
+                            ? 1
+                            : 0,
+
+                        is_new: Boolean(item.is_new)
+                    }))
+                );
+
+                payload.prosedur_items = JSON.stringify(
+                    prosedurRows.map(item => ({
+
+                        ID: item.ID,
+
+                        TINDAKAN: item.TINDAKAN || '',
+
+                        is_new: Boolean(item.is_new)
+                    }))
+                );
+            }
 
             try {
 
@@ -3126,6 +3997,10 @@
                 updateFormStatus();
 
                 if (finalisasi) {
+
+                    diagnosisPendingChanges = false;
+
+                    prosedurPendingChanges = false;
 
                     notify(
                         'success',
@@ -3381,55 +4256,38 @@
         }
 
         // ======================================================
-        // AUTO SAVE — IDLE / DEBOUNCE
+        // AUTO SAVE — DEBOUNCE
         // ======================================================
 
-        const AUTO_SAVE_DELAY = 1500; // 1,5 detik setelah berhenti mengetik
-
-        function isUserCurrentlyTyping() {
-            const activeElement = document.activeElement;
-
-            if (!activeElement || !$form[0].contains(activeElement)) {
-                return false;
-            }
-
-            // Jangan autosave saat user masih fokus mengetik
-            return activeElement.matches(
-                'textarea, input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="tel"], input[type="url"]'
-            );
-        }
+        const AUTO_SAVE_DELAY = 1500;
 
         function scheduleAutoSave() {
 
-            if (isLoading || isSaving || isFinal) {
+            if (
+                isLoading ||
+                isSaving ||
+                isFinal ||
+                isMutationBlocked
+            ) {
                 return;
             }
 
-            // Reset timer autosave sebelumnya
             clearTimeout(saveTimer);
 
-            // Jika user masih fokus mengetik,
-            // tunggu sampai keluar dari field
-            if (isUserCurrentlyTyping()) {
-                return;
-            }
-
-            saveTimer = setTimeout(function () {
+            saveTimer = setTimeout(async function () {
 
                 saveTimer = null;
 
-                // Proteksi tambahan saat timer akan berjalan
-                if (isLoading || isSaving || isFinal) {
+                if (
+                    isLoading ||
+                    isSaving ||
+                    isFinal ||
+                    isMutationBlocked
+                ) {
                     return;
                 }
 
-                // Jika ternyata masih mengetik/fokus di field,
-                // jangan simpan dulu
-                if (isUserCurrentlyTyping()) {
-                    return;
-                }
-
-                simpanData(false);
+                await simpanData(false);
 
             }, AUTO_SAVE_DELAY);
         }
@@ -3464,48 +4322,45 @@
         // ======================================================
         // EVENTS — AUTO SAVE
         // ======================================================
+        // Selector field yang memang harus masuk autosave.
+        // RPM dan RA tetap memiliki mekanisme penyimpanan detail
+        // tersendiri melalui endpoint AddOnPengkajianController.
 
-        // Input text / textarea
-        $form.on(
-            'input.resumeRanap',
-            '#resume_fields textarea, #resume_fields input:not([type="radio"]):not([type="checkbox"])',
-            function () {
-                scheduleAutoSave();
-            }
-        );
+        const autoSaveInputSelector = `
+            #resume_fields textarea:not(#resume_diag_detail):not(#resume_prosedur_detail):not(#riwy_alergi_deskripsi),
 
-        // Dropdown / checkbox / radio
-        $form.on(
-            'change.resumeRanap',
-            '#resume_fields select, #resume_fields input[type="radio"], #resume_fields input[type="checkbox"]',
-            function () {
-                scheduleAutoSave();
-            }
-        );
+            #resume_fields input:not([type="radio"]):not([type="checkbox"]):not(#rpo_nama_obat)
+        `;
 
-        // ======================================================
-        // FOCUS — MENUNGGU USER SELESAI MENGETIK
-        // ======================================================
+        const autoSaveChangeSelector = `
+            #resume_fields select:not(#riwy_alergi_jenis),
 
-        $form.on(
-            'focusin.resumeRanap',
-            '#resume_fields textarea, #resume_fields input:not([type="radio"]):not([type="checkbox"])',
-            function () {
-                // Selama user mulai mengetik, batalkan timer autosave
-                clearTimeout(saveTimer);
-                saveTimer = null;
-            }
-        );
+            #resume_fields input[type="radio"]:not([name="ra_status"]),
 
-        // Setelah user keluar dari field,
-        // autosave baru mulai menghitung waktu
-        $form.on(
-            'focusout.resumeRanap',
-            '#resume_fields textarea, #resume_fields input:not([type="radio"]):not([type="checkbox"])',
-            function () {
-                scheduleAutoSave();
-            }
-        );
+            #resume_fields input[type="checkbox"]
+        `;
+
+        // Input text dan textarea.
+        $form
+            .off('input.resumeRanap')
+            .on(
+                'input.resumeRanap',
+                autoSaveInputSelector,
+                function () {
+                    scheduleAutoSave();
+                }
+            );
+
+        // Dropdown, radio, dan checkbox.
+        $form
+            .off('change.resumeRanap')
+            .on(
+                'change.resumeRanap',
+                autoSaveChangeSelector,
+                function () {
+                    scheduleAutoSave();
+                }
+            );
 
         // ======================================================
         // FINALISASI
@@ -3630,6 +4485,12 @@
         // ======================================================
         getData();
         loadPatientSignature();
+
+        loadRiwayatObat();
+        loadRiwayatAlergi();
+
+        loadDiagnosisResume();
+        loadProsedurResume();
     }
 
     // ==========================================================
