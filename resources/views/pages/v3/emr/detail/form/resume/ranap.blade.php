@@ -111,7 +111,7 @@
                                 <textarea
                                     class="form-control"
                                     name="indikasi"
-                                    rows="2">
+                                    rows="3">
                                 </textarea>
                             </div>
                         </div>
@@ -193,14 +193,14 @@
                                             Riwayat Pengobatan Medis
                                         </label>
 
-                                        <button type="button"
+                                        {{-- <button type="button"
                                             class="resume-info-btn"
                                             data-info-key="rpm"
                                             data-bs-toggle="modal"
                                             data-bs-target="#resumeInfoModal"
                                             title="Informasi sumber data">
                                             <i class="ph-duotone ph-info"></i>
-                                        </button>
+                                        </button> --}}
                                     </div>
                                 </div>
 
@@ -298,14 +298,14 @@
                                             Riwayat Alergi
                                         </label>
 
-                                        <button type="button"
+                                        {{-- <button type="button"
                                             class="resume-info-btn"
                                             data-info-key="ra"
                                             data-bs-toggle="modal"
                                             data-bs-target="#resumeInfoModal"
                                             title="Informasi sumber data">
                                             <i class="ph-duotone ph-info"></i>
-                                        </button>
+                                        </button> --}}
                                     </div>
 
                                     <div class="d-flex align-items-center gap-3">
@@ -390,12 +390,14 @@
                                             <colgroup>
                                                 <col style="width: 1%;">
                                                 <col>
+                                                <col>
                                                 <col style="width: 1%;">
                                             </colgroup>
 
                                             <thead>
                                                 <tr class="table-info">
                                                     <th>No</th>
+                                                    <th>Jenis Alergi</th>
                                                     <th>Deskripsi Alergi</th>
                                                     <th class="text-center">Aksi</th>
                                                 </tr>

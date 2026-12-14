@@ -1082,6 +1082,9 @@
         const $raBody = $form.find('#tblAlergiBody');
 
         const $raStatus = $form.find('[name="ra_status"]');
+        // Status alergi ditentukan otomatis oleh sistem.
+        // User tidak diperbolehkan mengubahnya.
+        $raStatus.prop('disabled', true);
 
         const $btnTambahAlergi = $form.find('#btnTambahAlergi');
         const $btnRefreshAlergi = $form.find('#btnRefreshAlergi');
@@ -1176,18 +1179,18 @@
                     .text(item.DESKRIPSI || '-')
                     .appendTo($row);
 
-                $('<td>')
-                    .text(item.NAMA_RUANGAN || '-')
-                    .appendTo($row);
+                // $('<td>')
+                //     .text(item.NAMA_RUANGAN || '-')
+                //     .appendTo($row);
 
-                $('<td>')
-                    .addClass('text-center')
-                    .text(
-                        item.TANGGAL
-                            ? moment(item.TANGGAL).format('DD-MM-YYYY HH:mm')
-                            : '-'
-                    )
-                    .appendTo($row);
+                // $('<td>')
+                //     .addClass('text-center')
+                //     .text(
+                //         item.TANGGAL
+                //             ? moment(item.TANGGAL).format('DD-MM-YYYY HH:mm')
+                //             : '-'
+                //     )
+                //     .appendTo($row);
 
                 const $action = $('<td>')
                     .addClass('text-center');
@@ -1216,10 +1219,12 @@
             const adaAlergi = raRows.length > 0;
 
             $raStatus
+                .prop('disabled', true)
                 .filter('[value="1"]')
                 .prop('checked', adaAlergi);
 
             $raStatus
+                .prop('disabled', true)
                 .filter('[value="0"]')
                 .prop('checked', !adaAlergi);
         }
@@ -3686,8 +3691,12 @@
 
                 renderResumeSource(meta);
 
-                // Helper fallback data
+                // ======================================================
+                // PRIORITAS DATA SUMBER RESUME
+                // ======================================================
+
                 const sourceFields = [
+                    'indikasi',
                     'rps',
                     'rpd',
                     'pemeriksaan_fisik',
@@ -3696,8 +3705,35 @@
 
                 const fieldData = (name) => {
 
-                    // Ketika sumber Poli diganti, data sumber harus
-                    // diambil dari response.old, bukan data Resume tersimpan.
+                    /*
+                    |--------------------------------------------------------------------------
+                    | INDIKASI RAWAT INAP
+                    |--------------------------------------------------------------------------
+                    |
+                    | Selalu gunakan response.old.indikasi dari Controller.
+                    |
+                    | Controller sudah menentukan sumber indikasi:
+                    | 1. Perencanaan Rawat Inap jika tersedia.
+                    | 2. Triage sebagai fallback jika perencanaan belum tersedia.
+                    |
+                    | Jangan menggunakan data.indikasi dari Resume lama karena
+                    | nilainya bisa tidak sesuai dengan sumber Poli / IGD terbaru.
+                    |
+                    */
+
+                    if (name === 'indikasi') {
+                        return getValue(old.indikasi, '');
+                    }
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | DATA SUMBER LAINNYA
+                    |--------------------------------------------------------------------------
+                    |
+                    | Ketika sumber Poli diganti, ambil data terbaru dari response.old.
+                    |
+                    */
+
                     if (forceSourceOld && sourceFields.includes(name)) {
                         return getValue(old[name], '');
                     }
@@ -3890,6 +3926,10 @@
                 ...getFormData(),
 
                 NOKUNJ: visitNumber,
+
+                // Kunjungan sumber Poli / IGD.
+                // Bukan kunjungan Rawat Inap.
+                // kunjungan_poli: selectedKunjunganPoli || null,
 
                 finalisasi: finalisasi ? 1 : 0
             };

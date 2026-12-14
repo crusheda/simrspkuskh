@@ -800,41 +800,72 @@ class ResumeRanapController extends Controller
 
             } else {
 
+                /*
+                |--------------------------------------------------------------------------
+                | 1. PRIORITAS PERTAMA: PERENCANAAN RAWAT INAP
+                |--------------------------------------------------------------------------
+                |
+                | Ambil indikasi berdasarkan kunjungan Poli / IGD yang dipilih.
+                | Jika record ditemukan, gunakan kolom INDIKASI.
+                |
+                */
+
                 $perencanaan_ri = DB::table('medicalrecord.perencanaan_rawat_inap')
                     ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
                     ->where('STATUS', 1)
                     ->orderByDesc('ID')
-                    ->first();
+                    ->first(['ID', 'INDIKASI']);
 
-                $triageATS = DB::table('medicalrecord.triage')
-                    ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
-                    ->whereIn('STATUS', [1, 2])
-                    ->orderByDesc('ID')
-                    ->first(['KRITERIA_TAMBAHAN']);
+                if ($perencanaan_ri) {
 
-                $mapIndikasiRawatInap = [
-                    'ancaman_nyawa' => 'Mengancam nyawa, membahayakan diri dan orang lain/lingkungan',
-                    'gangguan_jalan_napas' => 'Adanya gangguan pada jalan napas, pernapasan, dan sirkulasi',
-                    'penurunan_kesadaran' => 'Adanya penurunan kesadaran',
-                    'gangguan_hemodinamik' => 'Adanya gangguan hemodinamik',
-                    'tindakan_segera' => 'Memerlukan tindakan segera',
-                    'tidak_memenuhi_kriteria' => 'Tidak memenuhi kriteria Gawat Darurat',
-                ];
+                    // Jika record perencanaan tersedia, gunakan INDIKASI
+                    // dari perencanaan tersebut.
+                    $indikasiRawatInap = trim(
+                        (string) ($perencanaan_ri->INDIKASI ?? '')
+                    );
 
-                $rawIndikasi = $triageATS->KRITERIA_TAMBAHAN ?? null;
+                } else {
 
-                $kodeIndikasiTerpilih = is_array($rawIndikasi)
-                    ? $rawIndikasi
-                    : json_decode((string) $rawIndikasi, true);
+                    /*
+                    |--------------------------------------------------------------------------
+                    | 2. FALLBACK: KRITERIA TAMBAHAN TRIASE
+                    |--------------------------------------------------------------------------
+                    |
+                    | Hanya digunakan apabila record perencanaan rawat inap
+                    | belum tersedia pada kunjungan Poli / IGD.
+                    |
+                    */
 
-                $indikasiRawatInap = collect($mapIndikasiRawatInap)
-                    ->filter(
-                        fn ($label, $kode) =>
-                            is_array($kodeIndikasiTerpilih)
-                            && in_array($kode, $kodeIndikasiTerpilih, true)
-                    )
-                    ->values()
-                    ->implode(', ');
+                    $triageATS = DB::table('medicalrecord.triage')
+                        ->where('KUNJUNGAN', $kunjunganPoli->NOMOR)
+                        ->whereIn('STATUS', [1, 2])
+                        ->orderByDesc('ID')
+                        ->first(['KRITERIA_TAMBAHAN']);
+
+                    $mapIndikasiRawatInap = [
+                        'ancaman_nyawa' => 'Mengancam nyawa, membahayakan diri dan orang lain/lingkungan',
+                        'gangguan_jalan_napas' => 'Adanya gangguan pada jalan napas, pernapasan, dan sirkulasi',
+                        'penurunan_kesadaran' => 'Adanya penurunan kesadaran',
+                        'gangguan_hemodinamik' => 'Adanya gangguan hemodinamik',
+                        'tindakan_segera' => 'Memerlukan tindakan segera',
+                        'tidak_memenuhi_kriteria' => 'Tidak memenuhi kriteria Gawat Darurat',
+                    ];
+
+                    $rawIndikasi = $triageATS->KRITERIA_TAMBAHAN ?? null;
+
+                    $kodeIndikasiTerpilih = is_array($rawIndikasi)
+                        ? $rawIndikasi
+                        : json_decode((string) $rawIndikasi, true);
+
+                    $indikasiRawatInap = collect($mapIndikasiRawatInap)
+                        ->filter(
+                            fn ($label, $kode) =>
+                                is_array($kodeIndikasiTerpilih)
+                                && in_array($kode, $kodeIndikasiTerpilih, true)
+                        )
+                        ->values()
+                        ->implode(', ');
+                }
             }
 
             // ==========================================================
