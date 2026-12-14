@@ -18,11 +18,11 @@
 
         <!-- [ Main Content ] start -->
         <div class="row">
-            <div class="col-md-12">
+            {{-- <div class="col-md-12">
                 @include('pages.v3.smartclaim.ai.panel', [
                     'aiMode' => 'regular',
                 ])
-            </div>
+            </div> --}}
             <div class="col-md-12">
                 @if ($list['show']->JENIS_KUNJUNGAN == 'KONSUL')
                     @if ($list['show']->RUANGAN_KONSUL && $list['show']->DOKTER_KONSUL && $list['show']->NO_KUNJUNGAN_KONSUL && $list['show']->TGL_KUNJUNGAN_KONSUL)
