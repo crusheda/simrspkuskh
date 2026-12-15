@@ -916,13 +916,11 @@ class FinalisasiController extends Controller
             }));
         }
 
-
         /*
         |--------------------------------------------------------------------------
         | ASSESMENT / DIAGNOSA
         |--------------------------------------------------------------------------
         */
-
         $getDiagnosa = DB::table('medicalrecord.diagnosa as diag')
             ->select(
                 'diag.ID',
@@ -937,7 +935,8 @@ class FinalisasiController extends Controller
             )
             ->where('diag.NOPEN', $getDataKunjungan->NOPEN)
             ->where('diag.STATUS', 1)
-            ->orderBy('diag.UTAMA', 'asc')
+            ->orderByRaw('CASE WHEN diag.UTAMA = 1 THEN 0 ELSE 1 END ASC')
+            ->orderBy('diag.ID', 'ASC')
             ->get();
 
         $diagnosa = $getDiagnosa
@@ -947,13 +946,13 @@ class FinalisasiController extends Controller
                     ' (' .
                     $item->UTAMA .
                     ')';
+
             })
             ->implode("\n");
 
         $cppt_a =
             // "<div style='color:#9CC96B'>Diagnosa Dokter:</div>" .
             $diagnosa;
-
 
         /*
         |--------------------------------------------------------------------------
@@ -1930,42 +1929,44 @@ class FinalisasiController extends Controller
 
         if ($nopen) {
             $diagnosis = DB::table('medicalrecord.diagnosa as diag')
-                ->leftJoin('master.mrconso as mrc', function ($join) {
-                    $join->on('diag.KODE', '=', 'mrc.CODE')
-                        ->whereNotIn('mrc.TTY', ['HT', 'PS'])
-                        ->where(function ($q) {
-                            $q->where('mrc.SAB', 'ICD10_2020')
-                                ->orWhere(function ($q) {
-                                    $q->where('mrc.SAB', 'ICD10_1998')
-                                        ->whereNotExists(function ($sub) {
-                                            $sub->select(DB::raw(1))
-                                                ->from('master.mrconso as mrc2020')
-                                                ->whereColumn(
-                                                    'mrc2020.CODE',
-                                                    'diag.KODE'
-                                                )
-                                                ->where(
-                                                    'mrc2020.SAB',
-                                                    'ICD10_2020'
-                                                )
-                                                ->whereNotIn(
-                                                    'mrc2020.TTY',
-                                                    ['HT', 'PS']
-                                                );
+                        ->leftJoin('master.mrconso as mrc', function ($join) {
+                            $join->on('diag.KODE', '=', 'mrc.CODE')
+                                ->whereNotIn('mrc.TTY', ['HT', 'PS'])
+                                ->where(function ($q) {
+                                    $q->where('mrc.SAB', 'ICD10_2020')
+                                        ->orWhere(function ($q) {
+                                            $q->where('mrc.SAB', 'ICD10_1998')
+                                                ->whereNotExists(function ($sub) {
+                                                    $sub->select(DB::raw(1))
+                                                        ->from('master.mrconso as mrc2020')
+                                                        ->whereColumn(
+                                                            'mrc2020.CODE',
+                                                            'diag.KODE'
+                                                        )
+                                                        ->where(
+                                                            'mrc2020.SAB',
+                                                            'ICD10_2020'
+                                                        )
+                                                        ->whereNotIn(
+                                                            'mrc2020.TTY',
+                                                            ['HT', 'PS']
+                                                        );
+                                                });
                                         });
                                 });
-                        });
-                })
-                ->where('diag.NOPEN', $nopen)
-                ->where('diag.STATUS', 1)
-                ->select([
-                    'diag.DIAGNOSA',
-                    'diag.KODE',
-                    'diag.UTAMA',
-                    'mrc.STR as NAMA_DIAGNOSA',
-                ])
-                ->orderBy('diag.UTAMA', 'asc')
-                ->get();
+                        })
+                        ->where('diag.NOPEN', $nopen)
+                        ->where('diag.STATUS', 1)
+                        ->select([
+                            'diag.ID',
+                            'diag.DIAGNOSA',
+                            'diag.KODE',
+                            'diag.UTAMA',
+                            'mrc.STR as NAMA_DIAGNOSA',
+                        ])
+                        ->orderByRaw('CASE WHEN diag.UTAMA = 1 THEN 0 ELSE 1 END ASC')
+                        ->orderBy('diag.ID', 'ASC')
+                        ->get();
         }
 
         $a = [];

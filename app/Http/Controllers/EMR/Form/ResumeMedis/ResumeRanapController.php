@@ -2496,8 +2496,8 @@ class ResumeRanapController extends Controller
             'ra' => 'nullable|string',
             'pemeriksaan_fisik' => 'nullable|string',
 
-            'diagnosis_items' => 'nullable|string',
-            'prosedur_items' => 'nullable|string',
+            // 'diagnosis_items' => 'nullable|string',
+            // 'prosedur_items' => 'nullable|string',
 
             'diagnosa_utama' => 'nullable|string',
             'diagnosa_sekunder' => 'nullable|string',
@@ -2528,31 +2528,31 @@ class ResumeRanapController extends Controller
 
         $finalisasi = $request->boolean('finalisasi');
 
-        $diagnosisItems = [];
-        $prosedurItems = [];
+        // $diagnosisItems = [];
+        // $prosedurItems = [];
 
-        if ($finalisasi) {
+        // if ($finalisasi) {
 
-            $diagnosisItems = json_decode(
-                $request->input('diagnosis_items', '[]'),
-                true
-            );
+        //     $diagnosisItems = json_decode(
+        //         $request->input('diagnosis_items', '[]'),
+        //         true
+        //     );
 
-            $prosedurItems = json_decode(
-                $request->input('prosedur_items', '[]'),
-                true
-            );
+        //     $prosedurItems = json_decode(
+        //         $request->input('prosedur_items', '[]'),
+        //         true
+        //     );
 
-            if (
-                !is_array($diagnosisItems)
-                || !is_array($prosedurItems)
-            ) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Format data diagnosis atau prosedur tidak valid.',
-                ], 422);
-            }
-        }
+        //     if (
+        //         !is_array($diagnosisItems)
+        //         || !is_array($prosedurItems)
+        //     ) {
+        //         return response()->json([
+        //             'success' => false,
+        //             'message' => 'Format data diagnosis atau prosedur tidak valid.',
+        //         ], 422);
+        //     }
+        // }
 
         $now = Carbon::now('Asia/Jakarta');
 
@@ -2596,9 +2596,7 @@ class ResumeRanapController extends Controller
                 $payload,
                 $finalisasi,
                 $now,
-                $userId,
-                $diagnosisItems,
-                $prosedurItems
+                $userId
             ) {
 
                 /*
@@ -2640,188 +2638,24 @@ class ResumeRanapController extends Controller
 
                     /*
                     |--------------------------------------------------------------------------
-                    | 1. AMBIL NOPEN
+                    | AMBIL DATA DIAGNOSIS DAN PROSEDUR TERBARU
                     |--------------------------------------------------------------------------
-                    */
-
-                    $nopen = DB::table('pendaftaran.kunjungan')
-                        ->where('NOMOR', $kunjungan)
-                        ->value('NOPEN');
-
-                    if (!$nopen) {
-                        throw new \RuntimeException(
-                            'NOPEN kunjungan tidak ditemukan.'
-                        );
-                    }
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | 2. SINKRONISASI DIAGNOSIS ICD-10
-                    |--------------------------------------------------------------------------
-                    */
-
-                    $diagnosisIds = [];
-
-                    foreach ($diagnosisItems as $item) {
-
-                        if (!is_array($item)) {
-                            continue;
-                        }
-
-                        // Diagnosis baru ditandai is_new = true.
-                        if (!empty($item['is_new'])) {
-
-                            $diagnosa = trim($item['DIAGNOSA'] ?? '');
-
-                            if ($diagnosa === '') {
-                                continue;
-                            }
-
-                            $newId = DB::table('medicalrecord.diagnosa')
-                                ->insertGetId([
-
-                                    'NOPEN' => $nopen,
-
-                                    'UTAMA' => !empty($item['UTAMA']) ? 1 : 0,
-
-                                    'DIAGNOSA' => $diagnosa,
-
-                                    'KODE' => '',
-
-                                    'INACBG' => 1,
-
-                                    'BARU' => 1,
-
-                                    'INA_GROUPER' => 1,
-
-                                    'DIAGNOSA_OLEH' => $userId,
-
-                                    'OLEH' => $userId,
-
-                                    'DIAGNOSA_TANGGAL' => $now,
-
-                                    'TANGGAL' => $now,
-
-                                    'STATUS' => 1,
-                                ]);
-
-                            $diagnosisIds[] = $newId;
-
-                        } else {
-
-                            // Diagnosis lama tetap dipertahankan.
-                            $id = $item['ID'] ?? null;
-
-                            if ($id) {
-                                $diagnosisIds[] = (int) $id;
-                            }
-                        }
-                    }
-
-                    /*
-                    * Nonaktifkan diagnosis lama yang dihapus dari daftar sementara.
-                    * Hanya diagnosis milik NOPEN ini yang diproses.
-                    */
-
-                    $queryDiagnosis = DB::table('medicalrecord.diagnosa')
-                        ->where('NOPEN', $nopen)
-                        ->where('STATUS', 1);
-
-                    if (!empty($diagnosisIds)) {
-                        $queryDiagnosis->whereNotIn('ID', $diagnosisIds);
-                    }
-
-                    $queryDiagnosis->update([
-                        'STATUS' => 0,
-                    ]);
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | 3. SINKRONISASI PROSEDUR ICD-9-CM
-                    |--------------------------------------------------------------------------
-                    */
-
-                    $prosedurIds = [];
-
-                    foreach ($prosedurItems as $item) {
-
-                        if (!is_array($item)) {
-                            continue;
-                        }
-
-                        // Prosedur baru ditandai is_new = true.
-                        if (!empty($item['is_new'])) {
-
-                            $tindakan = trim($item['TINDAKAN'] ?? '');
-
-                            if ($tindakan === '') {
-                                continue;
-                            }
-
-                            $newId = DB::table('medicalrecord.prosedur')
-                                ->insertGetId([
-
-                                    'NOPEN' => $nopen,
-
-                                    'TINDAKAN' => $tindakan,
-
-                                    'KODE' => '',
-
-                                    'SNOMED_CT_ID' => '',
-
-                                    'INACBG' => 1,
-
-                                    'MULTIPLICITY' => 1,
-
-                                    'TINDAKAN_OLEH' => $userId,
-
-                                    'OLEH' => $userId,
-
-                                    'TINDAKAN_TANGGAL' => $now,
-
-                                    'TANGGAL' => $now,
-
-                                    'STATUS' => 1,
-
-                                    'INA_GROUPER' => 1,
-                                ]);
-
-                            $prosedurIds[] = $newId;
-
-                        } else {
-
-                            // Prosedur lama tetap dipertahankan.
-                            $id = $item['ID'] ?? null;
-
-                            if ($id) {
-                                $prosedurIds[] = (int) $id;
-                            }
-                        }
-                    }
-
-                    /*
-                    * Nonaktifkan prosedur lama yang dihapus dari daftar sementara.
-                    */
-
-                    $queryProsedur = DB::table('medicalrecord.prosedur')
-                        ->where('NOPEN', $nopen)
-                        ->where('STATUS', 1);
-
-                    if (!empty($prosedurIds)) {
-                        $queryProsedur->whereNotIn('ID', $prosedurIds);
-                    }
-
-                    $queryProsedur->update([
-                        'STATUS' => 0,
-                    ]);
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | 4. AMBIL DATA TERBARU DARI ADDON PENGKAJIAN
-                    |--------------------------------------------------------------------------
+                    |
+                    | Diagnosis dan prosedur sudah disimpan langsung ke database
+                    | ketika petugas menambahkan atau menghapus data.
+                    |
+                    | Pada tahap finalisasi, sistem hanya membaca data aktif
+                    | untuk menyusun snapshot Resume Rawat Inap.
+                    |
+                    | Tidak ada INSERT atau UPDATE diagnosis/prosedur di sini.
+                    |
                     */
 
                     $addOn = app(AddOnPengkajianController::class);
+
+                    // ==========================================================
+                    // AMBIL DIAGNOSIS ICD-10
+                    // ==========================================================
 
                     $responseDiagnosis = $addOn->getDiagnosis($kunjungan);
 
@@ -2835,6 +2669,10 @@ class ResumeRanapController extends Controller
                     }
 
                     $diagnosisRows = $responseDiagnosis->getData(true);
+
+                    // ==========================================================
+                    // AMBIL PROSEDUR ICD-9-CM
+                    // ==========================================================
 
                     $responseProsedur = $addOn->getProsedur($kunjungan);
 
@@ -2967,16 +2805,12 @@ class ResumeRanapController extends Controller
                     */
 
                     $payload['diagnosa_utama'] = implode("\n", $diagnosisUtama);
-
                     $payload['diagnosa_sekunder'] = implode("\n", $diagnosisSekunder);
-
                     $payload['diagnosa_perawat'] = implode("\n", $diagnosaPerawat);
-
                     $payload['diagnosa_dokter_icd10'] = implode(
                         "\n",
                         $diagnosisDokterICD10
                     );
-
                     $payload['diagnosa_dokter_icd9'] = implode(
                         "\n",
                         $diagnosaDokterICD9

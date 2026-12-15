@@ -1525,8 +1525,8 @@
         let diagnosisRows = [];
         let diagnosisRequestSequence = 0;
 
-        let diagnosisPendingChanges = false;
-        let prosedurPendingChanges = false;
+        let prosedurRows = [];
+        let prosedurRequestSequence = 0;
 
         // ----------------------------------------------------------
         // EMPTY STATE DIAGNOSIS
@@ -1742,34 +1742,68 @@
                 return;
             }
 
-            diagnosisRows.push({
+            $btnTambahDiagnosis.prop('disabled', true);
 
-                ID: `NEW_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            try {
 
-                DIAGNOSA: diagnosis,
+                const response = await $.ajax({
+                    url: `${diagnosisUrl}/simpan`,
+                    type: 'POST',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    data: {
+                        utama: utama,
+                        diagnosa: diagnosis
+                    }
+                });
 
-                NAMA_DIAGNOSA: '',
+                $diagnosisInput.val('');
+                $diagnosisUtama.prop('checked', false);
 
-                KODE_DIAGNOSA: '',
+                // Ambil ulang data langsung dari database.
+                await loadDiagnosisResume();
 
-                UTAMA: utama === 1 ? 'UTAMA' : 'SEKUNDER',
+                notify(
+                    'success',
+                    'Diagnosis Ditambahkan',
+                    response.message || 'Diagnosis berhasil disimpan.'
+                );
 
-                is_new: true
-            });
+                $diagnosisInput.trigger('focus');
 
-            diagnosisPendingChanges = true;
+            } catch (xhr) {
 
-            $diagnosisInput.val('');
+                let message = 'Diagnosis gagal disimpan.';
 
-            renderDiagnosis(diagnosisRows);
+                if (xhr.responseJSON?.errors) {
 
-            notify(
-                'success',
-                'Diagnosis Ditambahkan',
-                'Diagnosis ditambahkan ke daftar sementara. Data akan disimpan saat Finalisasi.'
-            );
+                    message = Object
+                        .values(xhr.responseJSON.errors)
+                        .flat()
+                        .join('\n');
 
-            $diagnosisInput.trigger('focus');
+                } else if (xhr.responseJSON?.message) {
+
+                    message = xhr.responseJSON.message;
+                }
+
+                notify(
+                    'error',
+                    'Gagal Menyimpan Diagnosis',
+                    message
+                );
+
+                console.error(
+                    '[Resume Ranap] Simpan diagnosis:',
+                    xhr.responseText || xhr
+                );
+
+            } finally {
+
+                updateFormStatus();
+            }
         }
 
         // ----------------------------------------------------------
@@ -1787,7 +1821,7 @@
 
             const confirmed = await confirmAction(
                 'Hapus Diagnosis?',
-                'Diagnosis akan dihapus dari daftar sementara dan perubahan disimpan saat Finalisasi.',
+                'Diagnosis akan langsung dinonaktifkan dari database. Lanjutkan?',
                 'Ya, Hapus'
             );
 
@@ -1795,27 +1829,45 @@
                 return;
             }
 
-            diagnosisRows = diagnosisRows.filter(item =>
-                String(item.ID) !== String(id)
-            );
+            try {
 
-            diagnosisPendingChanges = true;
+                await $.ajax({
+                    url: `${diagnosisUrl}/hapus/${encodeURIComponent(id)}`,
+                    type: 'DELETE',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    }
+                });
 
-            renderDiagnosis(diagnosisRows);
+                // Ambil ulang data dari database.
+                await loadDiagnosisResume();
 
-            notify(
-                'success',
-                'Diagnosis Dihapus',
-                'Diagnosis dihapus dari daftar sementara. Perubahan akan disimpan saat Finalisasi.'
-            );
+                notify(
+                    'success',
+                    'Diagnosis Dihapus',
+                    'Diagnosis berhasil dinonaktifkan.'
+                );
+
+            } catch (xhr) {
+
+                notify(
+                    'error',
+                    'Gagal Menghapus Diagnosis',
+                    xhr.responseJSON?.message ||
+                        'Diagnosis gagal dihapus.'
+                );
+
+                console.error(
+                    '[Resume Ranap] Hapus diagnosis:',
+                    xhr.responseText || xhr
+                );
+            }
         }
 
         // ==========================================================
         // TINDAKAN / PROSEDUR ICD-9-CM - RESUME RANAP
         // ==========================================================
-        let prosedurRows = [];
-        let prosedurRequestSequence = 0;
-
         // ----------------------------------------------------------
         // EMPTY STATE PROSEDUR
         // ----------------------------------------------------------
@@ -1966,32 +2018,66 @@
                 return;
             }
 
-            prosedurRows.push({
+            $btnTambahProsedur.prop('disabled', true);
 
-                ID: `NEW_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            try {
 
-                TINDAKAN: tindakan,
+                const response = await $.ajax({
+                    url: `${prosedurUrl}/simpan`,
+                    type: 'POST',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    data: {
+                        tindakan: tindakan
+                    }
+                });
 
-                NAMA_TINDAKAN: '',
+                $prosedurInput.val('');
 
-                KODE_TINDAKAN: '',
+                // Ambil ulang data langsung dari database.
+                await loadProsedurResume();
 
-                is_new: true
-            });
+                notify(
+                    'success',
+                    'Tindakan Ditambahkan',
+                    response.message || 'Tindakan berhasil disimpan.'
+                );
 
-            prosedurPendingChanges = true;
+                $prosedurInput.trigger('focus');
 
-            $prosedurInput.val('');
+            } catch (xhr) {
 
-            renderProsedur(prosedurRows);
+                let message = 'Tindakan gagal disimpan.';
 
-            notify(
-                'success',
-                'Tindakan Ditambahkan',
-                'Tindakan ditambahkan ke daftar sementara. Data akan disimpan saat Finalisasi.'
-            );
+                if (xhr.responseJSON?.errors) {
 
-            $prosedurInput.trigger('focus');
+                    message = Object
+                        .values(xhr.responseJSON.errors)
+                        .flat()
+                        .join('\n');
+
+                } else if (xhr.responseJSON?.message) {
+
+                    message = xhr.responseJSON.message;
+                }
+
+                notify(
+                    'error',
+                    'Gagal Menyimpan Tindakan',
+                    message
+                );
+
+                console.error(
+                    '[Resume Ranap] Simpan tindakan:',
+                    xhr.responseText || xhr
+                );
+
+            } finally {
+
+                updateFormStatus();
+            }
         }
 
         // ----------------------------------------------------------
@@ -2009,7 +2095,7 @@
 
             const confirmed = await confirmAction(
                 'Hapus Tindakan?',
-                'Tindakan akan dihapus dari daftar sementara dan perubahan disimpan saat Finalisasi.',
+                'Tindakan akan langsung dinonaktifkan dari database. Lanjutkan?',
                 'Ya, Hapus'
             );
 
@@ -2017,19 +2103,40 @@
                 return;
             }
 
-            prosedurRows = prosedurRows.filter(item =>
-                String(item.ID) !== String(id)
-            );
+            try {
 
-            prosedurPendingChanges = true;
+                await $.ajax({
+                    url: `${prosedurUrl}/hapus/${encodeURIComponent(id)}`,
+                    type: 'DELETE',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    }
+                });
 
-            renderProsedur(prosedurRows);
+                // Ambil ulang data dari database.
+                await loadProsedurResume();
 
-            notify(
-                'success',
-                'Tindakan Dihapus',
-                'Tindakan dihapus dari daftar sementara. Perubahan akan disimpan saat Finalisasi.'
-            );
+                notify(
+                    'success',
+                    'Tindakan Dihapus',
+                    'Tindakan berhasil dinonaktifkan.'
+                );
+
+            } catch (xhr) {
+
+                notify(
+                    'error',
+                    'Gagal Menghapus Tindakan',
+                    xhr.responseJSON?.message ||
+                        'Tindakan gagal dihapus.'
+                );
+
+                console.error(
+                    '[Resume Ranap] Hapus tindakan:',
+                    xhr.responseText || xhr
+                );
+            }
         }
 
         // ==========================================================
@@ -2049,20 +2156,13 @@
             .off('click.resumeRanapDiagnosis')
             .on('click.resumeRanapDiagnosis', async function () {
 
-                if (diagnosisPendingChanges) {
-
-                    const confirmed = await confirmAction(
-                        'Muat Ulang Diagnosis?',
-                        'Perubahan diagnosis yang belum difinalisasi akan dibuang.',
-                        'Ya, Muat Ulang'
-                    );
-
-                    if (!confirmed) return;
-
-                    diagnosisPendingChanges = false;
-                }
-
                 await loadDiagnosisResume();
+
+                notify(
+                    'success',
+                    'Refresh Berhasil',
+                    'Data diagnosis berhasil diperbarui dari database.'
+                );
             });
 
         // ENTER UNTUK MENAMBAH DIAGNOSIS
@@ -2112,20 +2212,13 @@
             .off('click.resumeRanapProsedur')
             .on('click.resumeRanapProsedur', async function () {
 
-                if (prosedurPendingChanges) {
-
-                    const confirmed = await confirmAction(
-                        'Muat Ulang Tindakan?',
-                        'Perubahan tindakan yang belum difinalisasi akan dibuang.',
-                        'Ya, Muat Ulang'
-                    );
-
-                    if (!confirmed) return;
-
-                    prosedurPendingChanges = false;
-                }
-
                 await loadProsedurResume();
+
+                notify(
+                    'success',
+                    'Refresh Berhasil',
+                    'Data tindakan berhasil diperbarui dari database.'
+                );
             });
 
         // ENTER UNTUK MENAMBAH TINDAKAN
@@ -3980,34 +4073,34 @@
             delete payload.ra_deskripsi;
 
             // Diagnosis dan prosedur hanya dikirim ketika finalisasi.
-            if (finalisasi) {
+            // if (finalisasi) {
 
-                payload.diagnosis_items = JSON.stringify(
-                    diagnosisRows.map(item => ({
+            //     payload.diagnosis_items = JSON.stringify(
+            //         diagnosisRows.map(item => ({
 
-                        ID: item.ID,
+            //             ID: item.ID,
 
-                        DIAGNOSA: item.DIAGNOSA || '',
+            //             DIAGNOSA: item.DIAGNOSA || '',
 
-                        UTAMA: String(item.UTAMA || '').toUpperCase() === 'UTAMA'
-                            ? 1
-                            : 0,
+            //             UTAMA: String(item.UTAMA || '').toUpperCase() === 'UTAMA'
+            //                 ? 1
+            //                 : 0,
 
-                        is_new: Boolean(item.is_new)
-                    }))
-                );
+            //             is_new: Boolean(item.is_new)
+            //         }))
+            //     );
 
-                payload.prosedur_items = JSON.stringify(
-                    prosedurRows.map(item => ({
+            //     payload.prosedur_items = JSON.stringify(
+            //         prosedurRows.map(item => ({
 
-                        ID: item.ID,
+            //             ID: item.ID,
 
-                        TINDAKAN: item.TINDAKAN || '',
+            //             TINDAKAN: item.TINDAKAN || '',
 
-                        is_new: Boolean(item.is_new)
-                    }))
-                );
-            }
+            //             is_new: Boolean(item.is_new)
+            //         }))
+            //     );
+            // }
 
             try {
 
@@ -4037,10 +4130,6 @@
                 updateFormStatus();
 
                 if (finalisasi) {
-
-                    diagnosisPendingChanges = false;
-
-                    prosedurPendingChanges = false;
 
                     notify(
                         'success',

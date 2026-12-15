@@ -452,11 +452,10 @@
                                             Diagnosis
                                             <span class="badge text-bg-danger ms-1">ICD-10</span>
                                         </h6>
-                                        <small class="text-body-secondary d-block mb-2">
+                                        {{-- <small class="text-body-secondary d-block mb-2">
                                             <i class="ri-information-line me-1"></i>
-                                            Penambahan dan penghapusan diagnosis akan disimpan saat Finalisasi Resume Medis.
-                                        </small>
-
+                                            Penambahan dan penghapusan diagnosis langsung tersimpan ke Rekam Medis.
+                                        </small> --}}
                                         <div class="d-flex align-items-center gap-2 mb-2">
                                             <div class="flex-grow-1">
                                                 <textarea
@@ -541,11 +540,10 @@
                                             Tindakan / Prosedur
                                             <span class="badge text-bg-success ms-1">ICD-9-CM</span>
                                         </h6>
-                                        <small class="text-body-secondary d-block mb-2">
+                                        {{-- <small class="text-body-secondary d-block mb-2">
                                             <i class="ri-information-line me-1"></i>
-                                            Penambahan dan penghapusan tindakan akan disimpan saat Finalisasi Resume Medis.
-                                        </small>
-
+                                            Penambahan dan penghapusan tindakan langsung tersimpan ke Rekam Medis.
+                                        </small> --}}
                                         <div class="d-flex align-items-center gap-2 mb-2">
                                             <div class="flex-grow-1">
                                                 <textarea
