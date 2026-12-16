@@ -6426,34 +6426,84 @@ class AddOnPengkajianController extends Controller
             ->where('STATUS', 1)
             ->first();
 
-        $reproduksi = DB::table('medicalrecord.sirmed_status_reproduksi')
-            ->where('KUNJUNGAN', $KUNJUNGAN)
-            ->where('STATUS', 1)
-            ->first();
+        $reproduksi = $this->getData(
+            $KUNJUNGAN,
+            'medicalrecord.sirmed_status_reproduksi',
+            [
+                'RIWAYAT_TUMBUH_KEMBANG',
+                'RIWAYAT_KELAHIRAN',
+                'USIA_KEHAMILAN',
+                'PERSALINAN',
+                'PERSALINAN_LAINNYA',
+            ]
+        );
+
+        if ($row) {
+            $anam1 = [
+                'AUTOANAMNESIS' => $row->AUTOANAMNESIS,
+                'ALLOANAMNESIS' => $row->ALLOANAMNESIS,
+                'DARI' => $row->DARI,
+            ];
+            $anam2 = ['DESKRIPSI' => $row->KELUHAN_UTAMA];
+            $anam3 = ['DESKRIPSI' => $row->RPS];
+            $anam4 = ['DESKRIPSI' => $row->RPD];
+            $anam5 = [
+                'HIPERTENSI' => $row->RPK_HIPERTENSI,
+                'DIABETES_MELITUS' => $row->RPK_DIABETES_MELITUS,
+                'PENYAKIT_JANTUNG' => $row->RPK_PENYAKIT_JANTUNG,
+                'ASMA' => $row->RPK_ASMA,
+                'LAINNYA' => $row->RPK_LAINNYA,
+            ];
+            $anam7 = [
+                'IMUNISASI' => $row->IMUNISASI,
+                'IMUNISASI_LAIN' => $row->IMUNISASI_LAIN,
+            ];
+        } else {
+            // Belum dimigrasikan: baca data lama dengan sumber dan format yang sama
+            // seperti getAnamnesisRI(). GET hanya menampilkan data; POST berikutnya
+            // dari Blade akan menyimpan hasil edit ke sirmed_anamnesa.
+            $anam1 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.anamnesis_diperoleh',
+                ['AUTOANAMNESIS', 'ALLOANAMNESIS', 'DARI']
+            );
+            $anam2 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.keluhan_utama',
+                ['DESKRIPSI']
+            );
+            $anam3 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.anamnesis',
+                ['DESKRIPSI']
+            );
+            $anam4 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.rpp',
+                ['DESKRIPSI']
+            );
+            $anam5 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.riwayat_penyakit_keluarga',
+                ['HIPERTENSI', 'DIABETES_MELITUS', 'PENYAKIT_JANTUNG', 'ASMA', 'LAINNYA']
+            );
+            $anam7 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.riwayat_tumbuh_kembang',
+                ['IMUNISASI', 'IMUNISASI_LAIN']
+            );
+        }
 
         return response()->json([
             'status' => true,
             'data' => [
-                'anam1' => $row ? [
-                    'AUTOANAMNESIS' => $row->AUTOANAMNESIS,
-                    'ALLOANAMNESIS' => $row->ALLOANAMNESIS,
-                    'DARI' => $row->DARI,
-                ] : null,
-                'anam2' => $row ? ['DESKRIPSI' => $row->KELUHAN_UTAMA] : null,
-                'anam3' => $row ? ['DESKRIPSI' => $row->RPS] : null,
-                'anam4' => $row ? ['DESKRIPSI' => $row->RPD] : null,
-                'anam5' => $row ? [
-                    'HIPERTENSI' => $row->RPK_HIPERTENSI,
-                    'DIABETES_MELITUS' => $row->RPK_DIABETES_MELITUS,
-                    'PENYAKIT_JANTUNG' => $row->RPK_PENYAKIT_JANTUNG,
-                    'ASMA' => $row->RPK_ASMA,
-                    'LAINNYA' => $row->RPK_LAINNYA,
-                ] : null,
+                'anam1' => $anam1,
+                'anam2' => $anam2,
+                'anam3' => $anam3,
+                'anam4' => $anam4,
+                'anam5' => $anam5,
                 'anam6' => $reproduksi,
-                'anam7' => $row ? [
-                    'IMUNISASI' => $row->IMUNISASI,
-                    'IMUNISASI_LAIN' => $row->IMUNISASI_LAIN,
-                ] : null,
+                'anam7' => $anam7,
             ],
         ]);
     }
