@@ -3273,6 +3273,7 @@
         let isDeleted = false;
 
         let saveTimer = null;
+        let pendingAutoSave = false;
 
         let finalMeta = {
             oleh_nama: '',
@@ -4385,11 +4386,38 @@
         }
 
         // ======================================================
-        // AUTO SAVE — DEBOUNCE
+        // AUTO SAVE — DEBOUNCE + FOCUS CONTROL
         // ======================================================
 
         const AUTO_SAVE_DELAY = 1500;
 
+        /**
+         * Memeriksa apakah masih ada input yang sedang fokus
+         * di dalam formulir Resume Rawat Inap.
+         */
+        function isResumeInputFocused() {
+
+            const activeElement = document.activeElement;
+
+            if (!activeElement || !$form[0].contains(activeElement)) {
+                return false;
+            }
+
+            return $(activeElement).is(
+                '#resume_fields input, ' +
+                '#resume_fields textarea, ' +
+                '#resume_fields select, ' +
+                '#resume_fields [contenteditable="true"]'
+            );
+        }
+
+
+        /**
+        * Menjadwalkan autosave.
+        *
+        * Jika masih ada input yang fokus,
+        * penyimpanan ditunda sampai pengguna meninggalkan input.
+        */
         function scheduleAutoSave() {
 
             if (
@@ -4401,7 +4429,15 @@
                 return;
             }
 
+            pendingAutoSave = true;
+
             clearTimeout(saveTimer);
+            saveTimer = null;
+
+            // Jangan autosave selama masih ada input yang fokus.
+            if (isResumeInputFocused()) {
+                return;
+            }
 
             saveTimer = setTimeout(async function () {
 
@@ -4411,12 +4447,25 @@
                     isLoading ||
                     isSaving ||
                     isFinal ||
-                    isMutationBlocked
+                    isMutationBlocked ||
+                    !pendingAutoSave
                 ) {
                     return;
                 }
 
-                await simpanData(false);
+                // Periksa kembali karena pengguna mungkin
+                // kembali fokus ke input selama timer berjalan.
+                if (isResumeInputFocused()) {
+                    return;
+                }
+
+                pendingAutoSave = false;
+
+                const saved = await simpanData(false);
+
+                if (!saved) {
+                    pendingAutoSave = true;
+                }
 
             }, AUTO_SAVE_DELAY);
         }
@@ -4424,7 +4473,6 @@
         // ======================================================
         // LAYANAN LANJUTAN — CHECKBOX EKSKLUSIF
         // ======================================================
-
         $form.on(
             'change.resumeRanap',
             '#resume_fields input[type="checkbox"][name="layanan_lanjutan"]',
@@ -4492,12 +4540,54 @@
             );
 
         // ======================================================
+        // EVENTS — AUTO SAVE SETELAH FOKUS INPUT DILEPASKAN
+        // ======================================================
+
+        $form
+            .off('focusout.resumeRanap')
+            .on(
+                'focusout.resumeRanap',
+                '#resume_fields input, #resume_fields textarea, #resume_fields select, #resume_fields [contenteditable="true"]',
+                function () {
+
+                    // Tunggu sampai browser selesai memindahkan fokus.
+                    // Ini penting ketika pengguna berpindah dari
+                    // satu input ke input lainnya menggunakan TAB.
+
+                    setTimeout(function () {
+
+                        if (
+                            !pendingAutoSave ||
+                            isLoading ||
+                            isSaving ||
+                            isFinal ||
+                            isMutationBlocked
+                        ) {
+                            return;
+                        }
+
+                        // Jika masih ada input lain yang fokus,
+                        // jangan simpan dahulu.
+                        if (isResumeInputFocused()) {
+                            return;
+                        }
+
+                        // Semua fokus input sudah dilepaskan.
+                        scheduleAutoSave();
+
+                    }, 0);
+                }
+            );
+
+        // ======================================================
         // FINALISASI
         // ======================================================
 
         $btnFinal.on('click.resumeRanap', async function () {
 
             clearTimeout(saveTimer);
+            saveTimer = null;
+            pendingAutoSave = false;
 
             const confirmed = await confirmAction(
                 'Finalisasi Resume Medis?',
@@ -4519,6 +4609,9 @@
             }
 
             clearTimeout(saveTimer);
+            saveTimer = null;
+            pendingAutoSave = false;
+
             $alasanBatalFinal.val('');
             modalBatalFinal.show();
         });
@@ -4534,6 +4627,8 @@
             }
 
             clearTimeout(saveTimer);
+            saveTimer = null;
+            pendingAutoSave = false;
 
             $alasanHapus.val('');
             modalHapus?.show();
@@ -4559,6 +4654,8 @@
         $btnPrint.on('click.resumeRanap', async function () {
 
             clearTimeout(saveTimer);
+            saveTimer = null;
+            pendingAutoSave = false;
 
             if (isLoading || isSaving || isMutationBlocked) return;
 
