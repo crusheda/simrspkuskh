@@ -847,26 +847,188 @@ class RIObsgynPrintService implements PrintDataInterface
             ->inRandomOrder()
             ->first();
 
+        // /*
+        // |--------------------------------------------------------------------------
+        // | ANAMNESIS DIPEROLEH
+        // |--------------------------------------------------------------------------
+        // */
+        // $anamnesisDiperoleh = DB::table(
+        //     'medicalrecord.anamnesis_diperoleh'
+        // )
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'AUTOANAMNESIS',
+        //         'ALLOANAMNESIS',
+        //         'DARI',
+        //     ]);
+
+        // $anamnesis = [];
+
+        // if ($anamnesisDiperoleh) {
+        //     // $anamnesis[] = (int) $anamnesisDiperoleh->AUTOANAMNESIS;
+        //     if ((int) $anamnesisDiperoleh->AUTOANAMNESIS === 1) {
+        //         $anamnesis[] = 'Autoanamnesis';
+        //     }
+
+        //     if ((int) $anamnesisDiperoleh->ALLOANAMNESIS === 1) {
+        //         $dari = $this->value($anamnesisDiperoleh->DARI);
+
+        //         $anamnesis[] = 'Alloanamnesis'
+        //             . ($dari !== '' ? " dari {$dari}" : '');
+        //     }
+        // }
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | KELUHAN UTAMA
+        // |--------------------------------------------------------------------------
+        // */
+
+        // $keluhanUtama = DB::table('medicalrecord.keluhan_utama')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->value('DESKRIPSI');
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | RIWAYAT PENYAKIT SEKARANG
+        // |--------------------------------------------------------------------------
+        // */
+
+        // $riwayatPenyakitSekarang = DB::table('medicalrecord.anamnesis')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->value('DESKRIPSI');
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | RIWAYAT PENYAKIT DAHULU
+        // |--------------------------------------------------------------------------
+        // */
+
+        // $riwayatPenyakitDahulu = DB::table('medicalrecord.rpp')
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->orderByDesc('ID')
+        //     ->value('DESKRIPSI');
+
+        // /*
+        // |--------------------------------------------------------------------------
+        // | RIWAYAT PENYAKIT KELUARGA
+        // |--------------------------------------------------------------------------
+        // */
+
+        // $riwayatKeluarga = DB::table(
+        //     'medicalrecord.riwayat_penyakit_keluarga'
+        // )
+        //     ->where('KUNJUNGAN', $kunjungan)
+        //     ->where('STATUS', 1)
+        //     ->first([
+        //         'HIPERTENSI',
+        //         'DIABETES_MELITUS',
+        //         'PENYAKIT_JANTUNG',
+        //         'ASMA',
+        //         'LAINNYA',
+        //     ]);
+
+        // $daftarRiwayatKeluarga = [];
+
+        // if ($riwayatKeluarga) {
+        //     if ((int) $riwayatKeluarga->HIPERTENSI === 1) {
+        //         $daftarRiwayatKeluarga[] = 'Hipertensi';
+        //     }
+
+        //     if ((int) $riwayatKeluarga->DIABETES_MELITUS === 1) {
+        //         $daftarRiwayatKeluarga[] = 'Diabetes Melitus';
+        //     }
+
+        //     if ((int) $riwayatKeluarga->PENYAKIT_JANTUNG === 1) {
+        //         $daftarRiwayatKeluarga[] = 'Penyakit Jantung';
+        //     }
+
+        //     if ((int) $riwayatKeluarga->ASMA === 1) {
+        //         $daftarRiwayatKeluarga[] = 'Asma';
+        //     }
+
+        //     $lainnya = $this->value($riwayatKeluarga->LAINNYA);
+
+        //     if ($lainnya !== '') {
+        //         $daftarRiwayatKeluarga[] = $lainnya;
+        //     }
+        // }
+
         /*
         |--------------------------------------------------------------------------
-        | ANAMNESIS DIPEROLEH
+        | AMANMESIS SIRMED
         |--------------------------------------------------------------------------
         */
-        $anamnesisDiperoleh = DB::table(
-            'medicalrecord.anamnesis_diperoleh'
-        )
+        $anamnesaSirmed = DB::table('medicalrecord.sirmed_anamnesa')
             ->where('KUNJUNGAN', $kunjungan)
             ->where('STATUS', 1)
-            ->first([
-                'AUTOANAMNESIS',
-                'ALLOANAMNESIS',
-                'DARI',
-            ]);
+            ->orderByDesc('ID')
+            ->first();
+
+        if ($anamnesaSirmed) {
+            $anamnesisDiperoleh = (object) [
+                'AUTOANAMNESIS' => $anamnesaSirmed->AUTOANAMNESIS,
+                'ALLOANAMNESIS' => $anamnesaSirmed->ALLOANAMNESIS,
+                'DARI' => $anamnesaSirmed->DARI,
+            ];
+
+            $keluhanUtama = $anamnesaSirmed->KELUHAN_UTAMA;
+            $riwayatPenyakitDahulu = $anamnesaSirmed->RPD;
+
+            $riwayatKeluarga = (object) [
+                'HIPERTENSI' => $anamnesaSirmed->RPK_HIPERTENSI,
+                'DIABETES_MELITUS' => $anamnesaSirmed->RPK_DIABETES_MELITUS,
+                'PENYAKIT_JANTUNG' => $anamnesaSirmed->RPK_PENYAKIT_JANTUNG,
+                'ASMA' => $anamnesaSirmed->RPK_ASMA,
+                'LAINNYA' => $anamnesaSirmed->RPK_LAINNYA,
+            ];
+        } else {
+            // Fallback untuk kunjungan lama yang belum punya row sirmed_anamnesa.
+            $anamnesisDiperoleh = DB::table('medicalrecord.anamnesis_diperoleh')
+                ->where('KUNJUNGAN', $kunjungan)
+                ->where('STATUS', 1)
+                ->first(['AUTOANAMNESIS', 'ALLOANAMNESIS', 'DARI']);
+
+            $keluhanUtama = DB::table('medicalrecord.keluhan_utama')
+                ->where('KUNJUNGAN', $kunjungan)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->value('DESKRIPSI');
+
+            $riwayatPenyakitDahulu = DB::table('medicalrecord.rpp')
+                ->where('KUNJUNGAN', $kunjungan)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->value('DESKRIPSI');
+
+            $riwayatKeluarga = DB::table('medicalrecord.riwayat_penyakit_keluarga')
+                ->where('KUNJUNGAN', $kunjungan)
+                ->where('STATUS', 1)
+                ->first([
+                    'HIPERTENSI',
+                    'DIABETES_MELITUS',
+                    'PENYAKIT_JANTUNG',
+                    'ASMA',
+                    'LAINNYA',
+                ]);
+        }
+
+        // Untuk alur Perawat, RPS tetap dibaca dari tabel ini.
+        $riwayatPenyakitSekarang = DB::table('medicalrecord.sirmed_anamnesis')
+            ->where('KUNJUNGAN', $kunjungan)
+            ->where('STATUS', 1)
+            ->orderByDesc('ID')
+            ->value('RPS');
 
         $anamnesis = [];
 
         if ($anamnesisDiperoleh) {
-            // $anamnesis[] = (int) $anamnesisDiperoleh->AUTOANAMNESIS;
             if ((int) $anamnesisDiperoleh->AUTOANAMNESIS === 1) {
                 $anamnesis[] = 'Autoanamnesis';
             }
@@ -878,61 +1040,6 @@ class RIObsgynPrintService implements PrintDataInterface
                     . ($dari !== '' ? " dari {$dari}" : '');
             }
         }
-
-        /*
-        |--------------------------------------------------------------------------
-        | KELUHAN UTAMA
-        |--------------------------------------------------------------------------
-        */
-
-        $keluhanUtama = DB::table('medicalrecord.keluhan_utama')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->value('DESKRIPSI');
-
-        /*
-        |--------------------------------------------------------------------------
-        | RIWAYAT PENYAKIT SEKARANG
-        |--------------------------------------------------------------------------
-        */
-
-        $riwayatPenyakitSekarang = DB::table('medicalrecord.anamnesis')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->value('DESKRIPSI');
-
-        /*
-        |--------------------------------------------------------------------------
-        | RIWAYAT PENYAKIT DAHULU
-        |--------------------------------------------------------------------------
-        */
-
-        $riwayatPenyakitDahulu = DB::table('medicalrecord.rpp')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->value('DESKRIPSI');
-
-        /*
-        |--------------------------------------------------------------------------
-        | RIWAYAT PENYAKIT KELUARGA
-        |--------------------------------------------------------------------------
-        */
-
-        $riwayatKeluarga = DB::table(
-            'medicalrecord.riwayat_penyakit_keluarga'
-        )
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->first([
-                'HIPERTENSI',
-                'DIABETES_MELITUS',
-                'PENYAKIT_JANTUNG',
-                'ASMA',
-                'LAINNYA',
-            ]);
 
         $daftarRiwayatKeluarga = [];
 
@@ -959,7 +1066,6 @@ class RIObsgynPrintService implements PrintDataInterface
                 $daftarRiwayatKeluarga[] = $lainnya;
             }
         }
-
         /*
         |--------------------------------------------------------------------------
         | RIWAYAT OBSTETRI

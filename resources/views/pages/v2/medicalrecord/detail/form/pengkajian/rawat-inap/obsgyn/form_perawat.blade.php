@@ -7,7 +7,7 @@
                 <div class="row mb-2">
                     <div class="col-md-12 mb-3">
                         @include(
-                            'pages.v2.medicalrecord.detail.form.pengkajian.components.rawat_inap.anamnesis_keperawatan',
+                            'pages.v2.medicalrecord.detail.form.pengkajian.components.rawat_inap.anamnesis_keperawatan_sirmed',
                             [
                                 'section' => '#rio_perawat',
                                 'anak' => 'false',

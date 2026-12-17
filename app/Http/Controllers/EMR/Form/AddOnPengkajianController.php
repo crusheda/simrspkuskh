@@ -7020,6 +7020,222 @@ class AddOnPengkajianController extends Controller
         }
     }
 
+    public function getAnamnesisPerawatSirmed($KUNJUNGAN)
+    {
+        $row = DB::table('medicalrecord.sirmed_anamnesa')
+            ->where('KUNJUNGAN', $KUNJUNGAN)
+            ->where('STATUS', 1)
+            ->first();
+
+        // RPS tetap bersumber dari medicalrecord.sirmed_anamnesis.
+        $anam3 = $this->getData(
+            $KUNJUNGAN,
+            'medicalrecord.sirmed_anamnesis',
+            ['RPS']
+        );
+
+        $anam6 = $this->getData(
+            $KUNJUNGAN,
+            'medicalrecord.sirmed_status_reproduksi',
+            [
+                'RIWAYAT_TUMBUH_KEMBANG',
+                'RIWAYAT_KELAHIRAN',
+                'USIA_KEHAMILAN',
+                'PERSALINAN',
+                'PERSALINAN_LAINNYA',
+            ]
+        );
+
+        if ($row) {
+            $anam1 = [
+                'AUTOANAMNESIS' => $row->AUTOANAMNESIS,
+                'ALLOANAMNESIS' => $row->ALLOANAMNESIS,
+                'DARI' => $row->DARI,
+            ];
+            $anam2 = ['DESKRIPSI' => $row->KELUHAN_UTAMA];
+            $anam4 = ['DESKRIPSI' => $row->RPD];
+            $anam5 = [
+                'HIPERTENSI' => $row->RPK_HIPERTENSI,
+                'DIABETES_MELITUS' => $row->RPK_DIABETES_MELITUS,
+                'PENYAKIT_JANTUNG' => $row->RPK_PENYAKIT_JANTUNG,
+                'ASMA' => $row->RPK_ASMA,
+                'LAINNYA' => $row->RPK_LAINNYA,
+            ];
+            $anam7 = [
+                'IMUNISASI' => $row->IMUNISASI,
+                'IMUNISASI_LAIN' => $row->IMUNISASI_LAIN,
+            ];
+        } else {
+            // Data lama ditampilkan saat belum ada row gabungan. Setelah diedit,
+            // simpanAnamnesisPerawat menulis data non-RPS ke sirmed_anamnesa.
+            $anam1 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.anamnesis_diperoleh',
+                ['AUTOANAMNESIS', 'ALLOANAMNESIS', 'DARI']
+            );
+            $anam2 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.keluhan_utama',
+                ['DESKRIPSI']
+            );
+            $anam4 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.rpp',
+                ['DESKRIPSI']
+            );
+            $anam5 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.riwayat_penyakit_keluarga',
+                ['HIPERTENSI', 'DIABETES_MELITUS', 'PENYAKIT_JANTUNG', 'ASMA', 'LAINNYA']
+            );
+            $anam7 = $this->getData(
+                $KUNJUNGAN,
+                'medicalrecord.riwayat_tumbuh_kembang',
+                ['IMUNISASI', 'IMUNISASI_LAIN']
+            );
+        }
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'anam1' => $anam1,
+                'anam2' => $anam2,
+                'anam3' => $anam3,
+                'anam4' => $anam4,
+                'anam5' => $anam5,
+                'anam6' => $anam6,
+                'anam7' => $anam7,
+            ],
+        ]);
+    }
+
+    public function simpanAnamnesisPerawatSirmed(Request $request, $KUNJUNGAN)
+    {
+        $request->validate([
+            'NOKUNJ' => ['required', 'string', 'max:19'],
+            'anam1' => ['nullable', 'boolean'],
+            'anam2' => ['nullable', 'boolean'],
+            'anamnesis_dari' => ['nullable', 'string'],
+            'ku' => ['nullable', 'string'],
+            'rps' => ['nullable', 'string'],
+            'rpd' => ['nullable', 'string'],
+            'rpk_h' => ['nullable', 'boolean'],
+            'rpk_d' => ['nullable', 'boolean'],
+            'rpk_p' => ['nullable', 'boolean'],
+            'rpk_a' => ['nullable', 'boolean'],
+            'rpk_lain' => ['nullable', 'string'],
+            'anam_rtk' => ['nullable', 'string'],
+            'anam_k' => ['nullable', 'string'],
+            'anam_uk' => ['nullable', 'numeric'],
+            'anam_p' => ['nullable', 'integer', 'between:1,4'],
+            'anam_p_lain' => ['nullable', 'string'],
+            'imunisasi' => ['nullable', 'integer', 'between:1,4'],
+            'imunisasi_lain' => ['nullable', 'string'],
+        ]);
+
+        if ($request->input('NOKUNJ') !== $KUNJUNGAN) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Nomor kunjungan pada request tidak sesuai URL.',
+            ], 422);
+        }
+
+        $kunjungan = DB::table('pendaftaran.kunjungan as pk')
+            ->join('pendaftaran.pendaftaran as pp', 'pp.NOMOR', '=', 'pk.NOPEN')
+            ->where('pk.NOMOR', $KUNJUNGAN)
+            ->select('pp.NOMOR as NOPEN')
+            ->first();
+
+        if (!$kunjungan) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Data kunjungan tidak ditemukan.',
+            ], 404);
+        }
+
+        try {
+            DB::transaction(function () use ($request, $KUNJUNGAN, $kunjungan) {
+                // Semua anamnesis selain RPS disimpan ke tabel gabungan.
+                $dataAnamnesa = [
+                    'AUTOANAMNESIS' => (int) ($request->input('anam1', 0) == 1),
+                    'ALLOANAMNESIS' => (int) ($request->input('anam2', 0) == 1),
+                    'DARI' => $request->input('anamnesis_dari'),
+                    'KELUHAN_UTAMA' => $request->input('ku'),
+                    'RPD' => $request->input('rpd'),
+                    'RPK_HIPERTENSI' => (int) ($request->input('rpk_h', 0) == 1),
+                    'RPK_DIABETES_MELITUS' => (int) ($request->input('rpk_d', 0) == 1),
+                    'RPK_PENYAKIT_JANTUNG' => (int) ($request->input('rpk_p', 0) == 1),
+                    'RPK_ASMA' => (int) ($request->input('rpk_a', 0) == 1),
+                    'RPK_LAINNYA' => $request->input('rpk_lain'),
+                    'OLEH' => auth()->id(),
+                    'STATUS' => 1,
+                    'TANGGAL' => now(),
+                ];
+
+                // Imunisasi hanya dikirim untuk form anak saat ada pilihan.
+                if ($request->has('imunisasi') || $request->filled('imunisasi_lain')) {
+                    $dataAnamnesa['IMUNISASI'] = $request->input('imunisasi');
+                    $dataAnamnesa['IMUNISASI_LAIN'] = $request->input('imunisasi_lain');
+                }
+
+                DB::table('medicalrecord.sirmed_anamnesa')->updateOrInsert(
+                    ['KUNJUNGAN' => $KUNJUNGAN],
+                    $dataAnamnesa
+                );
+
+                // RPS tetap disimpan di tabel terpisah sirmed_anamnesis.
+                if ($request->has('rps')) {
+                    DB::table('medicalrecord.sirmed_anamnesis')->updateOrInsert(
+                        [
+                            'KUNJUNGAN' => $KUNJUNGAN,
+                            'PENDAFTARAN' => $kunjungan->NOPEN,
+                        ],
+                        [
+                            'SNOMED_RPS' => 0,
+                            'RPS' => $request->input('rps', ''),
+                            'OLEH' => auth()->id(),
+                            'STATUS' => 1,
+                            'TANGGAL' => now(),
+                        ]
+                    );
+                }
+
+                // Riwayat kelahiran/tumbuh kembang tetap di tabel reproduksi.
+                if (
+                    $request->has('anam_rtk') || $request->has('anam_k') ||
+                    $request->has('anam_uk') || $request->has('anam_p') ||
+                    $request->filled('anam_p_lain')
+                ) {
+                    DB::table('medicalrecord.sirmed_status_reproduksi')->updateOrInsert(
+                        ['KUNJUNGAN' => $KUNJUNGAN],
+                        [
+                            'RIWAYAT_TUMBUH_KEMBANG' => $request->input('anam_rtk'),
+                            'RIWAYAT_KELAHIRAN' => $request->input('anam_k'),
+                            'USIA_KEHAMILAN' => $request->input('anam_uk'),
+                            'PERSALINAN' => $request->input('anam_p'),
+                            'PERSALINAN_LAINNYA' => $request->input('anam_p_lain'),
+                            'TANGGAL' => now(),
+                            'OLEH' => auth()->id(),
+                            'STATUS' => 1,
+                        ]
+                    );
+                }
+            });
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Anamnesis Perawat berhasil diperbarui.',
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Data Anamnesis Perawat gagal disimpan.',
+            ], 500);
+        }
+    }
+
     function getTandaVitalRI($PPA, $KUNJUNGAN)
     {
         // if ($PPA == 'dokter') {
