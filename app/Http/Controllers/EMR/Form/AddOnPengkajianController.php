@@ -1554,6 +1554,8 @@ class AddOnPengkajianController extends Controller
                 })
                 ->where('diag.NOPEN', $nopen)
                 ->where('diag.STATUS', 1)
+                ->orderByRaw('CASE WHEN diag.UTAMA = 1 THEN 0 ELSE 1 END ASC')
+                ->orderBy('diag.ID', 'ASC')
                 ->get();
 
         return response()->json($data);
@@ -1682,7 +1684,7 @@ class AddOnPengkajianController extends Controller
             'KODE'           => '',
             'SNOMED_CT_ID'   => '',
             'INACBG'         => 1,
-            'MULTIPLICITY'   => 1,
+            'MULTIPLICITY'   => 0,
             'TINDAKAN_OLEH'  => auth()->id(),
             'OLEH'           => auth()->id(),
             'TINDAKAN_TANGGAL' => now(),

@@ -1971,7 +1971,9 @@ class FinalisasiController extends Controller
 
         $a = [];
 
-        // $a[] = "<b style='color:#9CC96B'>Diagnosa Dokter</b>";
+        // ======================================================
+        // DIAGNOSA BERDASARKAN ICD-10
+        // ======================================================
         foreach ($diagnosis as $diag) {
 
             $nama = $this->soapValue(
@@ -1997,6 +1999,32 @@ class FinalisasiController extends Controller
             $a[] = $jenis . ': ' .
                 $nama .
                 ($kode ? ' [' . $kode . ']' : '');
+        }
+
+
+        // ======================================================
+        // KETERANGAN DIAGNOSA DARI KOLOM DIAGNOSA
+        // ======================================================
+        $diagnosaKeterangan = $diagnosis
+            ->map(function ($diag) {
+
+                return $this->soapValue(
+                    $diag->DIAGNOSA
+                );
+
+            })
+            ->filter()
+            ->values();
+
+        if ($diagnosaKeterangan->isNotEmpty()) {
+
+            $a[] = '';
+
+            $a[] = 'Diagnosa :';
+
+            foreach ($diagnosaKeterangan as $keterangan) {
+                $a[] = $keterangan;
+            }
         }
 
         /*

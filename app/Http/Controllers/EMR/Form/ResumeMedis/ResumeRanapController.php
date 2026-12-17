@@ -2650,7 +2650,6 @@ class ResumeRanapController extends Controller
                     | Tidak ada INSERT atau UPDATE diagnosis/prosedur di sini.
                     |
                     */
-
                     $addOn = app(AddOnPengkajianController::class);
 
                     // ==========================================================
@@ -2698,13 +2697,25 @@ class ResumeRanapController extends Controller
 
                     /*
                     |--------------------------------------------------------------------------
-                    | 5. SUSUN SNAPSHOT DIAGNOSIS
+                    | 5. SUSUN SNAPSHOT DIAGNOSIS ICD-10
                     |--------------------------------------------------------------------------
                     */
 
+                    // Urutkan diagnosis utama terlebih dahulu.
+                    // Diagnosis sekunder mengikuti urutan ID dari API.
+                    usort($diagnosisRows, function ($a, $b) {
+                        $utamaA = ($a['UTAMA'] ?? '') === 'UTAMA' ? 0 : 1;
+                        $utamaB = ($b['UTAMA'] ?? '') === 'UTAMA' ? 0 : 1;
+
+                        if ($utamaA !== $utamaB) {
+                            return $utamaA <=> $utamaB;
+                        }
+
+                        return ((int) ($a['ID'] ?? 0)) <=> ((int) ($b['ID'] ?? 0));
+                    });
+
                     $diagnosisUtama = [];
                     $diagnosisSekunder = [];
-
                     $diagnosisDokterICD10 = [];
 
                     foreach ($diagnosisRows as $row) {
@@ -2713,42 +2724,41 @@ class ResumeRanapController extends Controller
                             continue;
                         }
 
-                        /*
-                        * Nama ICD-10 diambil dari NAMA_DIAGNOSA.
-                        * Bukan dari DIAGNOSA.
-                        */
+                        $namaICD = trim((string) ($row['NAMA_DIAGNOSA'] ?? ''));
+                        $diagnosaDokter = trim((string) ($row['DIAGNOSA'] ?? ''));
+                        $kode = trim((string) ($row['KODE_DIAGNOSA'] ?? ''));
+                        $utama = $row['UTAMA'] ?? '';
 
-                        $namaICD = trim($row['NAMA_DIAGNOSA'] ?? '');
+                        // ======================================================
+                        // DIAGNOSA UTAMA / SEKUNDER ICD-10
+                        // ======================================================
 
-                        $diagnosaDokter = trim($row['DIAGNOSA'] ?? '');
+                        // Jangan membuang diagnosis hanya karena KODE kosong.
+                        // Gunakan teks DIAGNOSA sebagai fallback.
+                        $teksICD = '';
 
-                        $kode = trim($row['KODE_DIAGNOSA'] ?? '');
+                        if ($kode !== '' && $namaICD !== '') {
+                            $teksICD = "{$kode} - {$namaICD}";
+                        } elseif ($kode !== '') {
+                            $teksICD = $kode;
+                        } elseif ($namaICD !== '') {
+                            $teksICD = $namaICD;
+                        } elseif ($diagnosaDokter !== '') {
+                            $teksICD = $diagnosaDokter;
+                        }
 
-                        /*
-                        * DIAGNOSA_UTAMA dan DIAGNOSA_SEKUNDER:
-                        * KODE_DIAGNOSA - NAMA_DIAGNOSA
-                        */
+                        if ($teksICD !== '') {
 
-                        if ($namaICD !== '') {
-
-                            $teksICD = $kode !== ''
-                                ? "{$kode} - {$namaICD}"
-                                : $namaICD;
-
-                            if (($row['UTAMA'] ?? '') === 'UTAMA') {
-
+                            if ($utama === 'UTAMA') {
                                 $diagnosisUtama[] = $teksICD;
-
                             } else {
-
                                 $diagnosisSekunder[] = $teksICD;
                             }
                         }
 
-                        /*
-                        * DIAGNOSA_DOKTER_ICD10:
-                        * Mengambil DIAGNOSA asli dari medicalrecord.diagnosa.
-                        */
+                        // ======================================================
+                        // KETERANGAN ICD-10 / DIAGNOSA DOKTER
+                        // ======================================================
 
                         if ($diagnosaDokter !== '') {
                             $diagnosisDokterICD10[] = $diagnosaDokter;
@@ -2757,30 +2767,26 @@ class ResumeRanapController extends Controller
 
                     /*
                     |--------------------------------------------------------------------------
-                    | 6. SUSUN SNAPSHOT PROSEDUR
+                    | 6. SUSUN SNAPSHOT PROSEDUR ICD-9-CM
                     |--------------------------------------------------------------------------
                     */
+
+                    // Urutkan berdasarkan ID agar urutannya konsisten
+                    // dengan data prosedur yang dikembalikan API.
+                    usort($prosedurRows, function ($a, $b) {
+                        return ((int) ($a['ID'] ?? 0)) <=> ((int) ($b['ID'] ?? 0));
+                    });
 
                     $diagnosaPerawat = [];
                     $diagnosaDokterICD9 = [];
 
                     foreach ($prosedurRows as $row) {
 
-                        if (!is_array($row)) {
-                            continue;
-                        }
+                        $namaICD = trim((string) ($row['NAMA_TINDAKAN'] ?? ''));
+                        $tindakanDokter = trim((string) ($row['TINDAKAN'] ?? ''));
+                        $kode = trim((string) ($row['KODE_TINDAKAN'] ?? ''));
 
-                        $namaICD = trim($row['NAMA_TINDAKAN'] ?? '');
-
-                        $tindakanDokter = trim($row['TINDAKAN'] ?? '');
-
-                        $kode = trim($row['KODE_TINDAKAN'] ?? '');
-
-                        /*
-                        * DIAGNOSA_PERAWAT:
-                        * KODE_TINDAKAN - NAMA_TINDAKAN
-                        */
-
+                        // DIAGNOSA PERAWAT
                         if ($namaICD !== '') {
 
                             $diagnosaPerawat[] = $kode !== ''
@@ -2788,11 +2794,8 @@ class ResumeRanapController extends Controller
                                 : $namaICD;
                         }
 
-                        /*
-                        * DIAGNOSA_DOKTER_ICD9:
-                        * Mengambil TINDAKAN asli dari medicalrecord.prosedur.
-                        */
-
+                        // DIAGNOSA DOKTER ICD-9
+                        // Mengikuti urutan ID prosedur yang sama.
                         if ($tindakanDokter !== '') {
                             $diagnosaDokterICD9[] = $tindakanDokter;
                         }
@@ -2815,6 +2818,7 @@ class ResumeRanapController extends Controller
                         "\n",
                         $diagnosaDokterICD9
                     );
+
                 }
 
                 /*
@@ -3486,12 +3490,158 @@ class ResumeRanapController extends Controller
                 File::delete($finalPdf);
             }
 
+            $addOn = app(AddOnPengkajianController::class);
+
+            // ==========================================================
+            // DIAGNOSIS ICD-10 DARI ADDON PENGKAJIAN
+            // ==========================================================
+
+            $responseDiagnosis = $addOn->getDiagnosis($kunjungan);
+
+            if (
+                !$responseDiagnosis instanceof \Illuminate\Http\JsonResponse
+                || $responseDiagnosis->getStatusCode() >= 400
+            ) {
+                throw new \RuntimeException(
+                    'Gagal mengambil data diagnosis ICD-10 untuk cetak Resume Ranap.'
+                );
+            }
+
+            $diagnosisRows = $responseDiagnosis->getData(true);
+
+            if (!is_array($diagnosisRows)) {
+                throw new \RuntimeException(
+                    'Format data diagnosis ICD-10 tidak valid.'
+                );
+            }
+
+            // UTAMA terlebih dahulu, kemudian SEKUNDER berdasarkan ID.
+            usort($diagnosisRows, function ($a, $b) {
+                $utamaA = ($a['UTAMA'] ?? '') === 'UTAMA' ? 0 : 1;
+                $utamaB = ($b['UTAMA'] ?? '') === 'UTAMA' ? 0 : 1;
+
+                if ($utamaA !== $utamaB) {
+                    return $utamaA <=> $utamaB;
+                }
+
+                return ((int) ($a['ID'] ?? 0)) <=> ((int) ($b['ID'] ?? 0));
+            });
+
+            $diagnosisUtama = [];
+            $diagnosisSekunder = [];
+            $diagnosisDokterICD10 = [];
+
+            foreach ($diagnosisRows as $row) {
+                $kode = trim((string) ($row['KODE_DIAGNOSA'] ?? ''));
+                $namaICD = trim((string) ($row['NAMA_DIAGNOSA'] ?? ''));
+                $diagnosaDokter = trim((string) ($row['DIAGNOSA'] ?? ''));
+                $utama = ($row['UTAMA'] ?? '') === 'UTAMA';
+
+                // Format diagnosis berdasarkan kode ICD-10
+                $teksICD = '';
+
+                if ($kode !== '' && $namaICD !== '') {
+                    $teksICD = "{$kode} - {$namaICD}";
+                } elseif ($kode !== '') {
+                    $teksICD = $kode;
+                } elseif ($namaICD !== '') {
+                    $teksICD = $namaICD;
+                }
+
+                // Diagnosis utama dan sekunder hanya menggunakan data ICD-10
+                if ($teksICD !== '') {
+                    if ($utama) {
+                        $diagnosisUtama[] = $teksICD;
+                    } else {
+                        $diagnosisSekunder[] = $teksICD;
+                    }
+                }
+
+                // Diagnosis dokter mengambil kolom DIAGNOSA secara langsung
+                if ($diagnosaDokter !== '') {
+                    $diagnosisDokterICD10[] = $diagnosaDokter;
+                }
+            }
+
+            // ==========================================================
+            // PROSEDUR ICD-9-CM DARI ADDON PENGKAJIAN
+            // ==========================================================
+
+            $responseProsedur = $addOn->getProsedur($kunjungan);
+
+            if (
+                !$responseProsedur instanceof \Illuminate\Http\JsonResponse
+                || $responseProsedur->getStatusCode() >= 400
+            ) {
+                throw new \RuntimeException(
+                    'Gagal mengambil data prosedur ICD-9-CM untuk cetak Resume Ranap.'
+                );
+            }
+
+            $prosedurRows = $responseProsedur->getData(true);
+
+            if (!is_array($prosedurRows)) {
+                throw new \RuntimeException(
+                    'Format data prosedur ICD-9-CM tidak valid.'
+                );
+            }
+
+            // Urutkan berdasarkan ID prosedur.
+            usort($prosedurRows, function ($a, $b) {
+                return ((int) ($a['ID'] ?? 0)) <=> ((int) ($b['ID'] ?? 0));
+            });
+
+            $diagnosaPerawat = [];
+            $diagnosaDokterICD9 = [];
+
+            foreach ($prosedurRows as $row) {
+
+                if (!is_array($row)) {
+                    continue;
+                }
+
+                $namaICD = trim((string) ($row['NAMA_TINDAKAN'] ?? ''));
+                $tindakanDokter = trim((string) ($row['TINDAKAN'] ?? ''));
+                $kode = trim((string) ($row['KODE_TINDAKAN'] ?? ''));
+
+                // Diagnosis / tindakan perawat ICD-9-CM.
+                $teksICD9 = '';
+
+                if ($kode !== '' && $namaICD !== '') {
+                    $teksICD9 = "{$kode} - {$namaICD}";
+                } elseif ($kode !== '') {
+                    $teksICD9 = $kode;
+                } elseif ($namaICD !== '') {
+                    $teksICD9 = $namaICD;
+                } elseif ($tindakanDokter !== '') {
+                    $teksICD9 = $tindakanDokter;
+                }
+
+                if ($teksICD9 !== '') {
+                    $diagnosaPerawat[] = $teksICD9;
+                }
+
+                // Tindakan dokter.
+                if ($tindakanDokter !== '') {
+                    $diagnosaDokterICD9[] = $tindakanDokter;
+                }
+            }
+
+            // ==========================================================
+            // KONVERSI KE STRING UNTUK TEMPLATE WORD
+            // ==========================================================
+
+            $diagnosaUtamaText = implode("\n", $diagnosisUtama);
+            $diagnosaSekunderText = implode("\n", $diagnosisSekunder);
+            $diagnosaDokterICD10Text = implode("\n", $diagnosisDokterICD10);
+            $diagnosaPerawatText = implode("\n", $diagnosaPerawat);
+            $diagnosaDokterICD9Text = implode("\n", $diagnosaDokterICD9);
+
             /*
             |--------------------------------------------------------------------------
             | PEMERIKSAAN PENUNJANG
             |--------------------------------------------------------------------------
             */
-            $addOn = app(AddOnPengkajianController::class);
 
             // RIWAYAT LABORATORIUM
             $labRows = collect(
@@ -3765,11 +3915,11 @@ class ResumeRanapController extends Controller
                 'PENUNJANG_LAIN' => $penunjangText,
 
                 // DIAGNOSIS DAN TERAPI
-                'DIAGNOSA_UTAMA' => $record->diagnosa_utama ?? '',
-                'DIAGNOSA_SEKUNDER' => $record->diagnosa_sekunder ?? '',
-                'DIAGNOSA_DOKTER_ICD10' => $record->diagnosa_dokter_icd10 ?? '',
-                'DIAGNOSA_PERAWAT' => $record->diagnosa_perawat ?? '',
-                'DIAGNOSA_DOKTER_ICD9' => $record->diagnosa_dokter_icd9 ?? '',
+                'DIAGNOSA_UTAMA' => $diagnosaUtamaText,
+                'DIAGNOSA_SEKUNDER' => $diagnosaSekunderText,
+                'DIAGNOSA_DOKTER_ICD10' => $diagnosaDokterICD10Text,
+                'DIAGNOSA_PERAWAT' => $diagnosaPerawatText,
+                'DIAGNOSA_DOKTER_ICD9' => $diagnosaDokterICD9Text,
 
                 'TERAPI' => $record->terapi ?? 'Tidak Ada',
 
