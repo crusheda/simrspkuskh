@@ -706,10 +706,14 @@ Route::group(['middleware' => ['web', 'auth']], function() {
     Route::get('emr/konsulkons/jawaban/{nomor}', [ApiKonsulController::class, 'getJawabKonsul']);
     Route::post('emr/konsulkonsu/batal/{nomor}', [ApiKonsulController::class, 'batal']);
     Route::get('emr/konsulkonsul/cetak/{nomor}', [ApiKonsulController::class, 'cetakPDF'])->name('konsul.cetak');
-    //UPLOAD FILE
+
+    // ======================================================
+    // UPLOAD FILE EMR
+    // ======================================================
     Route::get('emr/file-upload/{nomor}', [ApiUploadController::class, 'index'])->name('file.tambahan.index');
-    Route::post('emr/file-upload/{nomor}', [ApiUploadController::class, 'store'])->name('file.tambahan.upload');
     Route::get('emr/file-upload/{nomor}/list', [ApiUploadController::class, 'listFiles'])->name('file.tambahan.list');
+    Route::post('emr/file-upload/{nomor}', [ApiUploadController::class, 'store'])->name('file.tambahan.upload');
+    Route::get('emr/file-upload/{nomor}/{id}/preview', [ApiUploadController::class, 'preview'])->name('file.tambahan.preview');
     Route::delete('emr/file-upload/{nomor}/{id}', [ApiUploadController::class, 'destroy'])->name('file.tambahan.delete');
 
     // DIGITAL

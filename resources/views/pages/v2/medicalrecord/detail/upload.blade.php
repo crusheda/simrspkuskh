@@ -1,174 +1,355 @@
-@php
-    $NOMOR = $list['KUNJUNGAN'];
-@endphp
+<div class="emr-upload-page" id="emr-upload-page">
 
-<div class="row">
-    <div class="col-md-6">
-        <div class="card">
-            <div class="card-header"><h5>Upload File</h5></div>
-            <div class="card-body">
-                <form id="upload-form" enctype="multipart/form-data">
-                    @csrf
-                    <div class="form-group mb-3">
-                        <label class="form-label" for="nama_tambahan">Nama File <a class="text-danger">*</a></label>
-                        <input type="text" class="form-control" name="nama_tambahan" id="nama_tambahan" required>
-                    </div>
-                    <div class="form-group mb-3">
-                        <label class="form-label" for="file">Pilih File <a class="text-danger">*</a></label>
-                        <input type="file" class="form-control" name="file" id="file" required>
-                    </div>
-                    <button type="submit" class="btn btn-primary"><i class="fas fa-upload me-1"></i> Upload</button>
-                </form>
+    {{-- SUMMARY --}}
+    <div class="row g-2 mb-2">
+        <div class="col-md-4">
+            <div class="upload-stat-card">
+                <div class="upload-stat-icon">
+                    <i class="ph-duotone ph-files"></i>
+                </div>
+                <div>
+                    <div class="upload-stat-label">Dokumen Kunjungan Ini</div>
+                    <div class="upload-stat-value" id="upload-count-current">0</div>
+                </div>
             </div>
         </div>
-        <div class="card">
-            <div class="card-header"><h5>Uploaded Files</h5></div>
-            <div class="card-body" id="file-list">
-                <p>Tidak ada file diunggah.</p>
+
+        <div class="col-md-4">
+            <div class="upload-stat-card">
+                <div class="upload-stat-icon">
+                    <i class="ph-duotone ph-clock-counter-clockwise"></i>
+                </div>
+                <div>
+                    <div class="upload-stat-label">Seluruh Riwayat Dokumen</div>
+                    <div class="upload-stat-value" id="upload-count-history">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="upload-stat-card">
+                <div class="upload-stat-icon">
+                    <i class="ph-duotone ph-file-pdf"></i>
+                </div>
+                <div>
+                    <div class="upload-stat-label">Format Penyimpanan</div>
+                    <div class="upload-stat-value upload-stat-format">PDF</div>
+                </div>
             </div>
         </div>
     </div>
 
-    <div class="col-md-6">
-        <div class="card mt-3" id="preview-card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h5 class="mb-0" id="preview-title">Preview Dokumen</h5>
-                {{-- <button type="button" class="btn btn-sm btn-secondary" id="close-preview">Tutup Preview</button> --}}
+    <div class="row g-2">
+
+        {{-- LEFT: UPLOAD + FILE LIST --}}
+        <div class="col-xl-5">
+
+            {{-- UPLOAD CARD --}}
+            <div class="card upload-main-card mb-2">
+                <div class="card-header upload-card-header">
+                    <div>
+                        <h6 class="mb-1">Upload Dokumen Baru</h6>
+                        <small class="text-muted">Tambahkan dokumen pendukung klaim pasien.</small>
+                    </div>
+                    <span class="upload-header-icon">
+                        <i class="ph-duotone ph-cloud-arrow-up"></i>
+                    </span>
+                </div>
+
+                <div class="card-body">
+
+                    <form id="upload-form" enctype="multipart/form-data" novalidate>
+
+                        @csrf
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="nama_tambahan">
+                                Nama Dokumen <span class="text-danger">*</span>
+                            </label>
+
+                            <input
+                                type="text"
+                                class="form-control"
+                                name="nama_tambahan"
+                                id="nama_tambahan"
+                                placeholder="Contoh: Hasil Laboratorium PA"
+                                maxlength="255"
+                                required
+                            >
+                        </div>
+
+                        <input
+                            type="file"
+                            id="file"
+                            name="file"
+                            accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,application/pdf,image/*"
+                            hidden
+                        >
+
+                        {{-- DROPZONE --}}
+                        <div class="upload-dropzone" id="upload-dropzone">
+
+                            <div class="upload-dropzone-content" id="upload-dropzone-content">
+
+                                <div class="upload-dropzone-icon">
+                                    <i class="ph-duotone ph-cloud-arrow-up"></i>
+                                </div>
+
+                                <h6>Drag file here to upload</h6>
+
+                                <p class="text-muted mb-3">
+                                    atau klik untuk memilih file dari komputer
+                                </p>
+
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="browse-file">
+                                    <i class="ri-folder-open-line me-1"></i>
+                                    Pilih File
+                                </button>
+
+                                <div class="upload-file-info mt-3">
+                                    PDF / Gambar (JPG, JPEG, PNG, dll)
+                                    <br>
+                                    Maksimal 10 MB per file
+                                </div>
+                            </div>
+
+                            <div class="upload-selected-file d-none" id="upload-selected-file">
+
+                                <div class="upload-selected-icon">
+                                    <i class="ph-duotone ph-file-pdf"></i>
+                                </div>
+
+                                <div class="flex-grow-1 min-w-0">
+                                    <div class="fw-semibold text-truncate" id="selected-file-name">
+                                        Nama File
+                                    </div>
+
+                                    <small class="text-muted" id="selected-file-size">
+                                        0 KB
+                                    </small>
+
+                                    <div class="upload-file-type mt-1" id="selected-file-type">
+                                        PDF
+                                    </div>
+                                </div>
+
+                                <button type="button" class="btn btn-sm btn-light" id="remove-selected-file">
+                                    <i class="ri-close-line"></i>
+                                </button>
+                            </div>
+
+                        </div>
+
+                        <div class="upload-warning mt-3">
+                            <i class="ri-information-line"></i>
+                            <span>
+                                File gambar akan dikonversi ke PDF. Semua dokumen PDF akan
+                                dikompres otomatis sebelum disimpan.
+                            </span>
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="btn btn-primary w-100 mt-3"
+                            id="btn-confirm-upload"
+                            disabled
+                        >
+                            <i class="ri-upload-cloud-2-line me-1"></i>
+                            Lanjutkan Upload
+                        </button>
+
+                    </form>
+                </div>
             </div>
-            <div class="card-body p-0">
-                <iframe id="document-preview" title="Preview dokumen" srcdoc="<!doctype html><html lang='id'><meta charset='utf-8'><body style='font:16px Arial,sans-serif;color:#666;display:grid;place-items:center;height:95vh;margin:0;text-align:center'><p>Pilih dokumen pada daftar file untuk melihat preview.</p></body></html>" style="width:100%; height:70vh; border:0;" loading="lazy"></iframe>
+
+            {{-- FILE CURRENT --}}
+            <div class="card upload-main-card">
+                <div class="card-header upload-card-header">
+                    <div>
+                        <h6 class="mb-1">File Kunjungan Ini</h6>
+                        <small class="text-muted">Dokumen pada kunjungan aktif.</small>
+                    </div>
+
+                    <span class="badge bg-subtle-primary text-primary" id="current-file-badge">
+                        0 File
+                    </span>
+                </div>
+
+                <div class="card-body" id="file-list">
+                    <div class="upload-empty-state">
+                        <i class="ph-duotone ph-folder-open"></i>
+                        <p>Memuat daftar dokumen...</p>
+                    </div>
+                </div>
             </div>
+
+        </div>
+
+        {{-- RIGHT: PREVIEW + HISTORY --}}
+        <div class="col-xl-7">
+
+            {{-- PREVIEW --}}
+            <div class="card upload-main-card upload-preview-card mb-2">
+
+                <div class="card-header upload-card-header">
+                    <div class="min-w-0">
+                        <h6 class="mb-1">Preview Dokumen</h6>
+                        <small class="text-muted text-truncate d-block" id="preview-title">
+                            Pilih dokumen untuk melihat preview.
+                        </small>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-light"
+                        id="open-preview-new-tab"
+                        disabled
+                    >
+                        <i class="ri-file-ai-line"></i>
+                    </button>
+                </div>
+
+                <div class="card-body p-0">
+                    <div class="upload-preview-placeholder" id="preview-placeholder">
+                        <i class="ph-duotone ph-file-pdf"></i>
+                        <h6>Belum Ada Dokumen</h6>
+                        <p class="text-muted small">
+                            Pilih tombol Preview pada salah satu dokumen.
+                        </p>
+                    </div>
+
+                    <iframe
+                        id="document-preview"
+                        title="Preview dokumen"
+                        class="upload-document-frame d-none"
+                    ></iframe>
+                </div>
+
+            </div>
+
+            {{-- HISTORY --}}
+            <div class="card upload-main-card">
+
+                <div class="card-header upload-card-header">
+                    <div>
+                        <h6 class="mb-1">Riwayat Upload Pasien</h6>
+                        <small class="text-muted">
+                            Dokumen dari seluruh kunjungan dengan nomor RM yang sama.
+                        </small>
+                    </div>
+
+                    <span class="badge bg-subtle-info text-info" id="history-file-badge">
+                        0 File
+                    </span>
+                </div>
+
+                <div class="card-body" id="history-file-list">
+                    <div class="upload-empty-state">
+                        <i class="ph-duotone ph-clock-counter-clockwise"></i>
+                        <p>Memuat riwayat dokumen...</p>
+                    </div>
+                </div>
+
+            </div>
+
         </div>
     </div>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const nomor = @json($NOMOR);
-    const fileList = document.getElementById('file-list');
-    const previewCard = document.getElementById('preview-card');
-    const previewFrame = document.getElementById('document-preview');
-    const previewTitle = document.getElementById('preview-title');
+{{-- MODAL KONFIRMASI UPLOAD --}}
+<div class="modal fade" id="modal-confirm-upload" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content upload-confirm-modal">
 
-    // filename dari Laravel berisi path relatif, misalnya files/upload/dokumen.pdf.
-    function fileUrl(filename) {
-        return '/storage/' + String(filename).split('/').map(encodeURIComponent).join('/');
-    }
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-1">Konfirmasi Upload</h5>
+                    <small class="text-muted">Pastikan dokumen yang dipilih sudah benar.</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
 
-    function showPreview(file) {
-        previewTitle.textContent = 'Preview: ' + (file.nama_tambahan || file.title || 'Dokumen');
-        previewFrame.src = fileUrl(file.filename);
-        // previewCard.hidden = false;
-    }
+            <div class="modal-body">
 
-    function renderFiles(files) {
-        fileList.replaceChildren();
-        if (!files.length) {
-            const empty = document.createElement('p');
-            empty.textContent = 'Tidak ada file diunggah.';
-            fileList.appendChild(empty);
-            return;
-        }
+                <div class="upload-confirm-file">
+                    <div class="upload-confirm-icon">
+                        <i class="ph-duotone ph-file-pdf"></i>
+                    </div>
 
-        const list = document.createElement('ul');
-        list.className = 'list-group';
-        files.forEach(function (file) {
-            const item = document.createElement('li');
-            item.className = 'list-group-item d-flex justify-content-between align-items-center gap-2';
+                    <div class="min-w-0">
+                        <div class="fw-semibold text-truncate" id="confirm-file-name">-</div>
+                        <small class="text-muted" id="confirm-file-size">-</small>
+                    </div>
+                </div>
 
-            const details = document.createElement('div');
-            const title = document.createElement('div');
-            title.textContent = file.title || 'Dokumen';
-            const name = document.createElement('small');
-            name.innerHTML = '<i></i>';
-            name.firstElementChild.textContent = 'Nama Tambahan: ' + (file.nama_tambahan || '-');
-            details.append(title, document.createElement('br'), name);
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Nama Dokumen</label>
+                    <div class="form-control bg-body-tertiary" id="confirm-file-title">-</div>
+                </div>
 
-            const actions = document.createElement('div');
-            actions.className = 'd-flex gap-2 flex-shrink-0';
-            const previewButton = document.createElement('button');
-            previewButton.type = 'button';
-            previewButton.className = 'btn btn-info btn-sm preview-file';
-            previewButton.textContent = 'Preview';
-            previewButton.dataset.id = file.id;
-            previewButton.dataset.filename = file.filename || '';
-            previewButton.dataset.title = file.title || '';
-            previewButton.dataset.namaTambahan = file.nama_tambahan || '';
+                <div class="upload-process-info">
+                    <div>
+                        <i class="ri-checkbox-circle-line"></i>
+                        Validasi format file
+                    </div>
+                    <div>
+                        <i class="ri-checkbox-circle-line"></i>
+                        Konversi gambar ke PDF (jika diperlukan)
+                    </div>
+                    <div>
+                        <i class="ri-checkbox-circle-line"></i>
+                        Kompresi PDF otomatis
+                    </div>
+                </div>
 
-            const deleteButton = document.createElement('button');
-            deleteButton.type = 'button';
-            deleteButton.className = 'btn btn-danger btn-sm delete-file';
-            deleteButton.textContent = 'Hapus';
-            deleteButton.dataset.id = file.id;
-            actions.append(previewButton, deleteButton);
-            item.append(details, actions);
-            list.appendChild(item);
-        });
-        fileList.appendChild(list);
-    }
+                <div class="alert alert-info mt-3 mb-0 small">
+                    <i class="ri-information-line me-1"></i>
+                    Dokumen akan disimpan dalam format PDF setelah proses kompresi selesai.
+                </div>
 
-    function loadFileList() {
-        return fetch(`/api/emr/file-upload/${encodeURIComponent(nomor)}/list`)
-            .then(function (response) {
-                if (!response.ok) throw new Error('Daftar file gagal dimuat.');
-                return response.json();
-            })
-            .then(renderFiles)
-            .catch(function (error) { alert(error.message); });
-    }
+            </div>
 
-    document.getElementById('upload-form').addEventListener('submit', function (event) {
-        event.preventDefault();
-        fetch(`/api/emr/file-upload/${encodeURIComponent(nomor)}`, {
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': @json(csrf_token()) },
-            body: new FormData(this)
-        })
-        .then(function (response) {
-            if (!response.ok) throw new Error('Upload gagal. Periksa ukuran dan format file.');
-            return response.json();
-        })
-        .then(function (data) {
-            if (!data.success) throw new Error('Upload gagal.');
-            document.getElementById('upload-form').reset();
-            return loadFileList();
-        })
-        .catch(function (error) { alert(error.message); });
-    });
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">
+                    Batal
+                </button>
 
-    fileList.addEventListener('click', function (event) {
-        const previewButton = event.target.closest('.preview-file');
-        if (previewButton) {
-            showPreview({
-                filename: previewButton.dataset.filename,
-                title: previewButton.dataset.title,
-                nama_tambahan: previewButton.dataset.namaTambahan
-            });
-            return;
-        }
+                <button type="button" class="btn btn-primary" id="btn-upload-now">
+                    <i class="ri-upload-cloud-2-line me-1"></i>
+                    Ya, Upload Sekarang
+                </button>
+            </div>
 
-        const deleteButton = event.target.closest('.delete-file');
-        if (!deleteButton || !confirm('Yakin ingin menghapus file ini?')) return;
-        fetch(`/api/emr/file-upload/${encodeURIComponent(nomor)}/${encodeURIComponent(deleteButton.dataset.id)}`, {
-            method: 'DELETE',
-            headers: { 'X-CSRF-TOKEN': @json(csrf_token()) }
-        })
-        .then(function (response) {
-            if (!response.ok) throw new Error('Gagal menghapus file.');
-            return response.json();
-        })
-        .then(function (data) {
-            if (!data.success) throw new Error('Gagal menghapus file.');
-            return loadFileList();
-        })
-        .catch(function (error) { alert(error.message); });
-    });
+        </div>
+    </div>
+</div>
 
-    // document.getElementById('close-preview').addEventListener('click', function () {
-    //     previewFrame.src = 'about:blank';
-    //     previewCard.hidden = true;
-    // });
+{{-- MODAL PREVIEW RIWAYAT --}}
+<div class="modal fade" id="modal-upload-preview" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content upload-history-modal">
 
-    loadFileList();
-});
-</script>
+            <div class="modal-header">
+                <div>
+                    <h6 class="modal-title mb-1" id="history-preview-title">Preview Dokumen</h6>
+                    <small class="text-muted" id="history-preview-subtitle"></small>
+                </div>
+
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body p-0">
+                <iframe
+                    id="history-preview-frame"
+                    class="upload-history-frame"
+                    title="Preview riwayat dokumen"
+                ></iframe>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@push('scripts')
+    <script src="{{ asset('js/v3/components/emr/uploads.js') }}"></script>
+@endpush

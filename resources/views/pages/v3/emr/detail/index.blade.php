@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="{{ asset('css/v3/components/emr/cppt.css') }}">
     <link rel="stylesheet" href="{{ asset('css/v3/components/emr/nav.css') }}">
     <link rel="stylesheet" href="{{ asset('css/v3/components/emr/catatan.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/v3/components/emr/uploads.css') }}">
 @endpush
 
 @section('content')
@@ -262,7 +263,7 @@
             @endhasrole
             <li class="nav-item" role="presentation">
                 <a class="nav-link" id="" data-bs-toggle="tab" href="#konsul" role="tab"
-                    aria-selected="false" tabindex="-1" id="tab-konsul" disabled>
+                    aria-selected="false" tabindex="-1" id="tab-konsul" disabled hidden>
                     <i class="ph-duotone ph-files me-2"></i> Form Konsul
                 </a>
             </li>
@@ -275,11 +276,30 @@
                 </li>
             @endif
             <li class="nav-item" role="presentation">
-                <a class="nav-link" id="" data-bs-toggle="tab" href="#fuploads" role="tab"
-                    aria-selected="false" tabindex="-1" id="tab-fuploads" disabled>
-                    <i class="ph-duotone ph-upload-simple me-2"></i> Upload File
+                <a
+                    class="nav-link"
+                    id="tab-fuploads"
+                    data-bs-toggle="tab"
+                    href="#fuploads"
+                    role="tab"
+                    aria-selected="false"
+                    tabindex="-1"
+                >
+                    <i class="ph-duotone ph-upload-simple me-2"></i>
+                    Upload Dokumen
+
+                    <span
+                        class="badge rounded-pill bg-primary ms-1 d-none"
+                        id="upload-tab-count"
+                    >0</span>
                 </a>
             </li>
+            {{-- <li class="nav-item" role="presentation">
+                <a class="nav-link" id="" data-bs-toggle="tab" href="#fuploads" role="tab"
+                    aria-selected="false" tabindex="-1" id="tab-fuploads" >
+                    <i class="ph-duotone ph-upload-simple me-2"></i> Upload File
+                </a>
+            </li> --}}
         </ul>
         <div class="tab-content">
             <div class="tab-pane" id="identitas" role="tabpanel">
