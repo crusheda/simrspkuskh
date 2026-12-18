@@ -280,6 +280,11 @@
                 return;
             }
 
+            if (/_detail$/.test($input.attr('name') || '')) {
+                $input.prop('disabled', false);
+                return;
+            }
+
             // Jika menggunakan data-enable-when
             const enableWhen = $input.data('enable-when');
 
