@@ -230,15 +230,6 @@ class ResumeRajalController extends Controller
     {
         $this->validKunjungan($kunjungan);
 
-        $resume = $this->record($kunjungan);
-
-        abort_if(
-            (bool) $resume->finalisasi,
-            409,
-            'Resume sudah difinalisasi.'
-        );
-
-        // Pastikan ada TTE aktif di tabel tanda_tangan
         $signature = $this->signatureRecord($kunjungan);
 
         abort_if(
@@ -247,61 +238,164 @@ class ResumeRajalController extends Controller
             'Tanda tangan dokter harus disimpan terlebih dahulu.'
         );
 
-        foreach ([
+        // Ambil data resume TERBARU dari sumber rekam medis
+        $resumeTerbaru = $this->getResume($kunjungan);
+
+        $fields = [
             'SUBYEKTIF',
             'OBYEKTIF',
             'ASSESMENT',
             'PLANNING',
-            'INSTRUKSI'
-        ] as $field) {
+            'INSTRUKSI',
+        ];
+
+        foreach ($fields as $field) {
             abort_if(
-                trim((string) ($resume->{$field} ?? '')) === '',
+                trim((string) ($resumeTerbaru->{$field} ?? '')) === '',
                 422,
                 "Bagian {$field} belum diisi."
             );
         }
 
-        DB::table($this->table)
-            ->where('kunjungan', $kunjungan)
-            ->update([
-                'finalisasi' => 1,
-                'finalisasi_oleh' => auth()->id(),
-                'finalisasi_tanggal' => now(),
-                'updated_at' => now(),
+        try {
+
+            $result = DB::transaction(function () use (
+                $kunjungan,
+                $resumeTerbaru,
+                $signature
+            ) {
+
+                $now = now();
+                $userId = auth()->id();
+
+                // Lock record resume
+                $existing = DB::table($this->table)
+                    ->where('kunjungan', $kunjungan)
+                    ->lockForUpdate()
+                    ->first();
+
+                // Cegah finalisasi ganda
+                abort_if(
+                    $existing && (int) $existing->finalisasi === 1,
+                    409,
+                    'Resume sudah difinalisasi.'
+                );
+
+                // Data snapshot terbaru
+                $data = [
+                    'SUBYEKTIF' => $resumeTerbaru->SUBYEKTIF ?? '',
+                    'OBYEKTIF' => $resumeTerbaru->OBYEKTIF ?? '',
+                    'ASSESMENT' => $resumeTerbaru->ASSESMENT ?? '',
+                    'PLANNING' => $resumeTerbaru->PLANNING ?? '',
+                    'INSTRUKSI' => $resumeTerbaru->INSTRUKSI ?? '',
+
+                    'finalisasi' => 1,
+
+                    'signature_path' => $signature->signature_path,
+                    'signature_oleh' => $signature->user,
+                    'signature_tanggal' => $signature->created_at,
+
+                    'updated_at' => $now,
+                ];
+
+                if (!$existing) {
+
+                    // Finalisasi pertama
+                    $data['kunjungan'] = $kunjungan;
+                    $data['finalisasi_oleh'] = $userId;
+                    $data['finalisasi_tanggal'] = $now;
+
+                    $data['finalisasi_ulang_oleh'] = null;
+                    $data['finalisasi_ulang_tanggal'] = null;
+
+                    $data['created_at'] = $now;
+
+                    DB::table($this->table)->insert($data);
+
+                } else {
+
+                    // Record sudah pernah ada
+                    if (empty($existing->finalisasi_tanggal)) {
+
+                        // Belum pernah difinalisasi sebelumnya
+                        $data['finalisasi_oleh'] = $userId;
+                        $data['finalisasi_tanggal'] = $now;
+
+                    } else {
+
+                        // Finalisasi ulang
+                        // Metadata finalisasi pertama TIDAK DIUBAH
+                        $data['finalisasi_ulang_oleh'] = $userId;
+                        $data['finalisasi_ulang_tanggal'] = $now;
+                    }
+
+                    DB::table($this->table)
+                        ->where('kunjungan', $kunjungan)
+                        ->update($data);
+                }
+
+                return DB::table($this->table)
+                    ->where('kunjungan', $kunjungan)
+                    ->first();
+            });
+
+            $finalUser = $result->finalisasi_oleh
+                ? DB::table('aplikasi.pengguna')
+                    ->where('ID', $result->finalisasi_oleh)
+                    ->first()
+                : null;
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Resume berhasil difinalisasi.',
+                'data' => $result,
+
+                'final_meta' => [
+                    'oleh_nama' => $finalUser->NAMA ?? null,
+                    'tgl_difinal' => $result->finalisasi_tanggal
+                        ? Carbon::parse($result->finalisasi_tanggal)
+                            ->translatedFormat('d F Y H:i')
+                        : null,
+                ],
             ]);
 
-        $updated = $this->record($kunjungan);
+        } catch (\Throwable $e) {
 
-        $finalUser = $updated->finalisasi_oleh
-            ? DB::table('aplikasi.pengguna')
-                ->where('ID', $updated->finalisasi_oleh)
-                ->first()
-            : null;
+            report($e);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Resume berhasil difinalisasi.',
-            'data' => $updated,
-
-            'final_meta' => [
-                'oleh_nama' => $finalUser->NAMA ?? null,
-                'tgl_difinal' => $updated->finalisasi_tanggal
-                    ? Carbon::parse($updated->finalisasi_tanggal)
-                        ->translatedFormat('d F Y H:i')
-                    : null,
-            ],
-        ]);
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memfinalisasi Resume RJ.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], $e instanceof \Symfony\Component\HttpKernel\Exception\HttpException
+                ? $e->getStatusCode()
+                : 500);
+        }
     }
 
     public function batalFinal(Request $request, string $kunjungan)
     {
         $this->validKunjungan($kunjungan);
+
         $resume = $this->record($kunjungan);
-        abort_unless((bool) $resume->finalisasi, 409, 'Resume belum dalam status final.');
-        DB::table($this->table)->where('kunjungan', $kunjungan)->update([
-            'finalisasi' => 0, 'finalisasi_oleh' => null, 'finalisasi_tanggal' => null, 'updated_at' => now(),
+
+        abort_unless(
+            (bool) $resume->finalisasi,
+            409,
+            'Resume belum dalam status final.'
+        );
+
+        DB::table($this->table)
+            ->where('kunjungan', $kunjungan)
+            ->update([
+                'finalisasi' => 0,
+                'updated_at' => now(),
+            ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Finalisasi resume berhasil dibatalkan.',
         ]);
-        return response()->json(['success' => true, 'message' => 'Finalisasi resume berhasil dibatalkan.']);
     }
 
     public function storeTtd(Request $request, string $kunjungan)

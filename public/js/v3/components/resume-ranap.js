@@ -1628,14 +1628,33 @@
                 const $action = $('<td>')
                     .addClass('text-center');
 
+                const $buttonGroup = $('<div>')
+                    .addClass('btn-group btn-group-sm');
+
+                // Tombol jadikan diagnosis utama
+                if (!isPrimary) {
+
+                    const $primaryButton = $('<button>', {
+                        type: 'button',
+                        class: 'btn btn-subtle-primary btn-jadikan-diagnosis-utama',
+                        title: 'Jadikan Diagnosis Utama',
+                        'data-id': item.ID
+                    }).html('<i class="ri-star-line"></i>');
+
+                    $buttonGroup.append($primaryButton);
+                }
+
+                // Tombol hapus diagnosis
                 const $deleteButton = $('<button>', {
                     type: 'button',
-                    class: 'btn btn-sm btn-subtle-danger btn-hapus-resume-diagnosis',
+                    class: 'btn btn-subtle-danger btn-hapus-resume-diagnosis',
                     title: 'Hapus Diagnosis',
                     'data-id': item.ID
                 }).html('<i class="ri-delete-bin-line"></i>');
 
-                $action.append($deleteButton);
+                $buttonGroup.append($deleteButton);
+
+                $action.append($buttonGroup);
 
                 $row.append($action);
 
@@ -1860,6 +1879,64 @@
 
                 console.error(
                     '[Resume Ranap] Hapus diagnosis:',
+                    xhr.responseText || xhr
+                );
+            }
+        }
+
+        // ----------------------------------------------------------
+        // JADIKAN DIAGNOSIS UTAMA
+        // ----------------------------------------------------------
+        async function jadikanDiagnosisUtamaResume(id) {
+
+            if (isLoading || isSaving || isFinal || isMutationBlocked) {
+                return;
+            }
+
+            if (!id) {
+                return;
+            }
+
+            const confirmed = await confirmAction(
+                'Jadikan Diagnosis Utama?',
+                'Diagnosis utama yang sebelumnya akan berubah menjadi diagnosis sekunder. Lanjutkan?',
+                'Ya, Jadikan Utama'
+            );
+
+            if (!confirmed) {
+                return;
+            }
+
+            try {
+
+                await $.ajax({
+                    url: `${diagnosisUrl}/${encodeURIComponent(id)}/utama`,
+                    type: 'PUT',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken
+                    }
+                });
+
+                await loadDiagnosisResume();
+
+                notify(
+                    'success',
+                    'Diagnosis Utama Diperbarui',
+                    'Diagnosis berhasil dijadikan diagnosis utama.'
+                );
+
+            } catch (xhr) {
+
+                notify(
+                    'error',
+                    'Gagal Mengubah Diagnosis Utama',
+                    xhr.responseJSON?.message ||
+                        'Diagnosis utama gagal diperbarui.'
+                );
+
+                console.error(
+                    '[Resume Ranap] Jadikan diagnosis utama:',
                     xhr.responseText || xhr
                 );
             }
@@ -2194,6 +2271,19 @@
                 }
             );
 
+        // JADIKAN DIAGNOSIS UTAMA
+        $form
+            .off('click.resumeRanapDiagnosis', '.btn-jadikan-diagnosis-utama')
+            .on(
+                'click.resumeRanapDiagnosis',
+                '.btn-jadikan-diagnosis-utama',
+                function () {
+
+                    const id = $(this).data('id');
+
+                    jadikanDiagnosisUtamaResume(id);
+                }
+            );
 
         // ==========================================================
         // EVENTS - TINDAKAN ICD-9-CM

@@ -265,20 +265,52 @@
         /* =========================================================
         * FILL FORM
         * ========================================================= */
-        function fill(data_ori = {}, data_final = {}) {
+        // function fill(data_ori = {}, data_final = {}) {
+        //     Object.keys(data_ori).forEach(function (name) {
+        //         const finalValue = data_final[name];
+
+        //         const hasFinalValue =
+        //             finalValue !== null &&
+        //             finalValue !== undefined &&
+        //             finalValue !== '';
+
+        //         const rawValue = hasFinalValue
+        //             ? finalValue
+        //             : (data_ori[name] ?? '');
+
+        //         // Convert HTML menjadi plain text
+        //         const value = htmlToText(rawValue);
+
+        //         $fieldset
+        //             .find(`[name="${name}"]`)
+        //             .val(value);
+        //     });
+
+        //     // Field yang hanya terdapat pada data_final
+        //     Object.keys(data_final).forEach(function (name) {
+        //         if (Object.prototype.hasOwnProperty.call(data_ori, name)) {
+        //             return;
+        //         }
+
+        //         const value = htmlToText(data_final[name] ?? '');
+
+        //         $fieldset
+        //             .find(`[name="${name}"]`)
+        //             .val(value);
+        //     });
+        // }
+        function fill(
+            data_ori = {},
+            data_final = {},
+            useFinalSnapshot = false
+        ) {
+
             Object.keys(data_ori).forEach(function (name) {
-                const finalValue = data_final[name];
 
-                const hasFinalValue =
-                    finalValue !== null &&
-                    finalValue !== undefined &&
-                    finalValue !== '';
-
-                const rawValue = hasFinalValue
-                    ? finalValue
+                const rawValue = useFinalSnapshot
+                    ? (data_final[name] ?? data_ori[name] ?? '')
                     : (data_ori[name] ?? '');
 
-                // Convert HTML menjadi plain text
                 const value = htmlToText(rawValue);
 
                 $fieldset
@@ -288,11 +320,16 @@
 
             // Field yang hanya terdapat pada data_final
             Object.keys(data_final).forEach(function (name) {
+
                 if (Object.prototype.hasOwnProperty.call(data_ori, name)) {
                     return;
                 }
 
-                const value = htmlToText(data_final[name] ?? '');
+                const value = htmlToText(
+                    useFinalSnapshot
+                        ? (data_final[name] ?? '')
+                        : ''
+                );
 
                 $fieldset
                     .find(`[name="${name}"]`)
@@ -868,8 +905,13 @@
                     dataType: 'json'
                 });
 
-                // fill(response.data || {});
-                fill(response.data_ori, response.data_final);
+                // fill(response.data_ori, response.data_final);
+                isFinal = !!response.is_final;
+                fill(
+                    response.data_ori || {},
+                    response.data_final || {},
+                    isFinal
+                );
 
                 isFinal = !!response.is_final;
 
@@ -1201,7 +1243,9 @@
                 });
 
                 isFinal = false;
-                finalMeta = {};
+
+                // Ambil ulang data terbaru dari database
+                await loadData();
 
                 notify(
                     'success',

@@ -455,31 +455,46 @@ class FinalisasiController extends Controller
                 }
             }
 
+            $isSpecialRole = auth()->user()->hasAnyRole([
+                'asuransi',
+                'admin',
+                'coder',
+            ]);
+
             if ($finalisasi) {
+
+                $updateData = [
+                    'STATUS'   => 2,
+                    'TGL_FORM' => $created,
+                    'UPDATED'  => now(),
+                ];
+
+                // USER_UPDATED hanya diperbarui untuk role selain asuransi, admin, coder
+                if (!$isSpecialRole) {
+                    $updateData['USER_UPDATED'] = auth()->id();
+                }
 
                 DB::table('simrspku_pengkajian.finalisasi')
                     ->where('ID', $finalisasi->ID)
-                    ->update([
-                        'STATUS' => 2,
-                        'TGL_FORM'     => $created,
-                        'USER_UPDATED' => auth()->id(),
-                        'UPDATED' => now(),
-                        // 'REASON' => null,
-                    ]);
+                    ->update($updateData);
 
             } else {
 
+                $insertData = [
+                    'KUNJUNGAN'    => $kunjungan,
+                    'FORM'         => $form,
+                    'SUB'          => $sub,
+                    'TGL_FORM'     => $created,
+                    'USER_CREATED' => auth()->id(),
+                    'CREATED'      => now(),
+                    'STATUS'       => 2,
+                ];
+
+                // Saat INSERT, USER_UPDATED tetap diisi seperti perilaku sebelumnya
+                $insertData['USER_UPDATED'] = auth()->id();
+
                 DB::table('simrspku_pengkajian.finalisasi')
-                    ->insert([
-                        'KUNJUNGAN'    => $kunjungan,
-                        'FORM'         => $form,
-                        'SUB'          => $sub,
-                        'TGL_FORM'     => $created,
-                        'USER_CREATED' => auth()->id(),
-                        'USER_UPDATED' => auth()->id(),
-                        'CREATED'      => now(),
-                        'STATUS'       => 2,
-                    ]);
+                    ->insert($insertData);
             }
 
             DB::commit();
@@ -543,17 +558,28 @@ class FinalisasiController extends Controller
                 ], 422);
             }
 
+            $isSpecialRole = auth()->user()->hasAnyRole([
+                'asuransi',
+                'admin',
+                'coder',
+            ]);
+
+            $updateData = [
+                'STATUS'  => 1,
+                'REASON'  => $reason,
+                'UPDATED' => now(),
+            ];
+
+            if (!$isSpecialRole) {
+                $updateData['USER_UPDATED'] = auth()->id();
+            }
+
             $updated = DB::table('simrspku_pengkajian.finalisasi')
                 ->where('KUNJUNGAN', $kunjungan)
                 ->where('FORM', $mapping['form'])
                 ->where('SUB', $mapping['sub'])
                 ->where('STATUS', 2)
-                ->update([
-                    'STATUS' => 1,
-                    'REASON' => $reason,
-                    'USER_UPDATED' => auth()->id(),
-                    'UPDATED' => now(),
-                ]);
+                ->update($updateData);
 
             if (!$updated) {
                 return response()->json([
@@ -935,6 +961,7 @@ class FinalisasiController extends Controller
             )
             ->where('diag.NOPEN', $getDataKunjungan->NOPEN)
             ->where('diag.STATUS', 1)
+            ->where('diag.INA_GROUPER', 1)
             ->orderByRaw('CASE WHEN diag.UTAMA = 1 THEN 0 ELSE 1 END ASC')
             ->orderBy('diag.ID', 'ASC')
             ->get();
@@ -1957,6 +1984,7 @@ class FinalisasiController extends Controller
                         })
                         ->where('diag.NOPEN', $nopen)
                         ->where('diag.STATUS', 1)
+                        ->where('diag.INA_GROUPER', 1)
                         ->select([
                             'diag.ID',
                             'diag.DIAGNOSA',

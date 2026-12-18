@@ -402,6 +402,126 @@ class ResumeRanapController extends Controller
         return $addOn->hapusDiagnosis($kunjungan, $id);
     }
 
+    /**
+     * ==========================================================
+     * JADIKAN DIAGNOSIS UTAMA - ICD-10 RESUME RANAP
+     * ==========================================================
+     */
+    public function jadikanDiagnosisUtamaResume($kunjungan, $id)
+    {
+        $this->pastikanResumeBelumFinal($kunjungan);
+
+        if (!is_numeric($id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'ID diagnosis tidak valid.',
+            ], 422);
+        }
+
+        try {
+
+            $result = DB::transaction(function () use ($kunjungan, $id) {
+
+                $nopen = DB::table('pendaftaran.kunjungan')
+                    ->where('NOMOR', $kunjungan)
+                    ->value('NOPEN');
+
+                if (!$nopen) {
+                    abort(404, 'Data kunjungan tidak ditemukan.');
+                }
+
+                // Ambil diagnosis yang dipilih
+                $diagnosis = DB::table('medicalrecord.diagnosa')
+                    ->where('ID', $id)
+                    ->where('NOPEN', $nopen)
+                    ->where('STATUS', 1)
+                    ->where('INA_GROUPER', 1)
+                    ->first();
+
+                if (!$diagnosis) {
+                    abort(404, 'Diagnosis tidak ditemukan atau tidak aktif.');
+                }
+
+                // Kunci seluruh diagnosis INA Grouper aktif
+                $diagnosas = DB::table('medicalrecord.diagnosa')
+                    ->where('NOPEN', $nopen)
+                    ->where('STATUS', 1)
+                    ->where('INA_GROUPER', 1)
+                    ->lockForUpdate()
+                    ->get();
+
+                // Tahap 1: Jadikan diagnosis terpilih sebagai utama terlebih dahulu
+                DB::table('medicalrecord.diagnosa')
+                    ->where('ID', $id)
+                    ->where('NOPEN', $nopen)
+                    ->where('STATUS', 1)
+                    ->where('INA_GROUPER', 1)
+                    ->update([
+                        'UTAMA' => 1,
+                    ]);
+
+                // Tahap 2: Ubah seluruh diagnosis lainnya menjadi sekunder
+                foreach ($diagnosas as $diagnosa) {
+
+                    if ((int) $diagnosa->ID === (int) $id) {
+                        continue;
+                    }
+
+                    DB::table('medicalrecord.diagnosa')
+                        ->where('ID', $diagnosa->ID)
+                        ->where('NOPEN', $nopen)
+                        ->where('STATUS', 1)
+                        ->where('INA_GROUPER', 1)
+                        ->update([
+                            'UTAMA' => 2,
+                        ]);
+                }
+
+                // Ambil hasil akhir
+                $diagnosasAfter = DB::table('medicalrecord.diagnosa')
+                    ->where('NOPEN', $nopen)
+                    ->where('STATUS', 1)
+                    ->where('INA_GROUPER', 1)
+                    ->get();
+
+                $jumlahUtama = $diagnosasAfter
+                    ->where('UTAMA', 1)
+                    ->count();
+
+                if ($jumlahUtama !== 1) {
+                    throw new \RuntimeException(
+                        "Validasi gagal. Jumlah diagnosis utama: {$jumlahUtama}"
+                    );
+                }
+
+                return [
+                    'nopen' => $nopen,
+                    'id_utama' => (int) $id,
+                    'jumlah_utama' => $jumlahUtama,
+                    'diagnosas_before' => $diagnosas,
+                    'diagnosas_after' => $diagnosasAfter,
+                ];
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Diagnosis utama berhasil diperbarui.',
+                'data' => $result,
+            ]);
+
+        } catch (\Throwable $e) {
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengubah diagnosis utama.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], $e instanceof \Symfony\Component\HttpKernel\Exception\HttpException
+                ? $e->getStatusCode()
+                : 500);
+        }
+    }
 
     /*
     |--------------------------------------------------------------------------
@@ -1579,6 +1699,7 @@ class ResumeRanapController extends Controller
                 })
                 ->where('diag.NOPEN', $kunjunganUtama->NOPEN)
                 ->where('diag.STATUS', 1)
+                ->where('diag.INA_GROUPER', 1)
                 ->get();
 
             // DIAGNOSA UTAMA
@@ -1660,6 +1781,7 @@ class ResumeRanapController extends Controller
                 })
                 ->where('prs.NOPEN', $kunjunganUtama->NOPEN)
                 ->where('prs.STATUS', 1)
+                ->where('prs.INA_GROUPER', 1)
                 ->get();
 
             // DIAGNOSA / TINDAKAN PERAWAT
