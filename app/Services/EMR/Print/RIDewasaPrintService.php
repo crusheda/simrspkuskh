@@ -173,6 +173,7 @@ class RIDewasaPrintService implements PrintDataInterface
             ->first();
 
         if ($anamnesisData) {
+            // Ambil dari tabel baru.
             $anamnesisDiperoleh = (object) [
                 'AUTOANAMNESIS' => $anamnesisData->AUTOANAMNESIS,
                 'ALLOANAMNESIS' => $anamnesisData->ALLOANAMNESIS,
@@ -180,6 +181,7 @@ class RIDewasaPrintService implements PrintDataInterface
             ];
 
             $keluhanUtama = $anamnesisData->KELUHAN_UTAMA;
+            $riwayatPenyakitSekarang = $anamnesisData->RPS;
             $riwayatPenyakitDahulu = $anamnesisData->RPD;
 
             $riwayatKeluarga = (object) [
@@ -190,13 +192,23 @@ class RIDewasaPrintService implements PrintDataInterface
                 'LAINNYA' => $anamnesisData->RPK_LAINNYA,
             ];
         } else {
-            // Fallback untuk kunjungan lama yang belum punya row sirmed_anamnesa.
+            // Fallback: data kunjungan lama masih tersimpan di tabel lama.
             $anamnesisDiperoleh = DB::table('medicalrecord.anamnesis_diperoleh')
                 ->where('KUNJUNGAN', $kunjungan)
                 ->where('STATUS', 1)
-                ->first(['AUTOANAMNESIS', 'ALLOANAMNESIS', 'DARI']);
+                ->first([
+                    'AUTOANAMNESIS',
+                    'ALLOANAMNESIS',
+                    'DARI',
+                ]);
 
             $keluhanUtama = DB::table('medicalrecord.keluhan_utama')
+                ->where('KUNJUNGAN', $kunjungan)
+                ->where('STATUS', 1)
+                ->orderByDesc('ID')
+                ->value('DESKRIPSI');
+
+            $riwayatPenyakitSekarang = DB::table('medicalrecord.anamnesis')
                 ->where('KUNJUNGAN', $kunjungan)
                 ->where('STATUS', 1)
                 ->orderByDesc('ID')
@@ -208,7 +220,9 @@ class RIDewasaPrintService implements PrintDataInterface
                 ->orderByDesc('ID')
                 ->value('DESKRIPSI');
 
-            $riwayatKeluarga = DB::table('medicalrecord.riwayat_penyakit_keluarga')
+            $riwayatKeluarga = DB::table(
+                'medicalrecord.riwayat_penyakit_keluarga'
+            )
                 ->where('KUNJUNGAN', $kunjungan)
                 ->where('STATUS', 1)
                 ->first([
@@ -220,20 +234,47 @@ class RIDewasaPrintService implements PrintDataInterface
                 ]);
         }
 
-        // RPS tetap dari tabel SIRMED. Jika belum ada di sana, baca sumber lama
-        // untuk keperluan cetak kunjungan terdahulu.
-        $riwayatPenyakitSekarang = DB::table('medicalrecord.sirmed_anamnesis')
-            ->where('KUNJUNGAN', $kunjungan)
-            ->where('STATUS', 1)
-            ->orderByDesc('ID')
-            ->value('RPS');
+        // Bentuk teks anamnesis diperoleh.
+        $anamnesis = [];
 
-        if ($this->value($riwayatPenyakitSekarang) === '') {
-            $riwayatPenyakitSekarang = DB::table('medicalrecord.anamnesis')
-                ->where('KUNJUNGAN', $kunjungan)
-                ->where('STATUS', 1)
-                ->orderByDesc('ID')
-                ->value('DESKRIPSI');
+        if ($anamnesisDiperoleh) {
+            if ((int) $anamnesisDiperoleh->AUTOANAMNESIS === 1) {
+                $anamnesis[] = 'Autoanamnesis';
+            }
+
+            if ((int) $anamnesisDiperoleh->ALLOANAMNESIS === 1) {
+                $dari = $this->value($anamnesisDiperoleh->DARI);
+
+                $anamnesis[] = 'Alloanamnesis'
+                    . ($dari !== '' ? " dari {$dari}" : '');
+            }
+        }
+
+        // Bentuk teks riwayat penyakit keluarga.
+        $daftarRiwayatKeluarga = [];
+
+        if ($riwayatKeluarga) {
+            if ((int) $riwayatKeluarga->HIPERTENSI === 1) {
+                $daftarRiwayatKeluarga[] = 'Hipertensi';
+            }
+
+            if ((int) $riwayatKeluarga->DIABETES_MELITUS === 1) {
+                $daftarRiwayatKeluarga[] = 'Diabetes Melitus';
+            }
+
+            if ((int) $riwayatKeluarga->PENYAKIT_JANTUNG === 1) {
+                $daftarRiwayatKeluarga[] = 'Penyakit Jantung';
+            }
+
+            if ((int) $riwayatKeluarga->ASMA === 1) {
+                $daftarRiwayatKeluarga[] = 'Asma';
+            }
+
+            $lainnya = $this->value($riwayatKeluarga->LAINNYA);
+
+            if ($lainnya !== '') {
+                $daftarRiwayatKeluarga[] = $lainnya;
+            }
         }
 
         /*
