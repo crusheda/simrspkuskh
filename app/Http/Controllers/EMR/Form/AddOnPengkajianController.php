@@ -1554,6 +1554,7 @@ class AddOnPengkajianController extends Controller
                 })
                 ->where('diag.NOPEN', $nopen)
                 ->where('diag.STATUS', 1)
+                ->where('diag.INA_GROUPER', 1)
                 ->orderByRaw('CASE WHEN diag.UTAMA = 1 THEN 0 ELSE 1 END ASC')
                 ->orderBy('diag.ID', 'ASC')
                 ->get();
@@ -1612,6 +1613,7 @@ class AddOnPengkajianController extends Controller
         DB::table('medicalrecord.diagnosa')
             ->where('NOPEN', $nopen)
             ->where('ID', $ID)
+            ->where('INA_GROUPER', 1)
             ->update(['STATUS' => 0]);
 
         return response()->json(['message' => 'Data diagnosa berhasil dihapus.'], 200);
@@ -1644,6 +1646,7 @@ class AddOnPengkajianController extends Controller
             })
             ->where('pro.NOPEN', $nopen)
             ->where('pro.STATUS', 1)
+            ->where('pro.INA_GROUPER', 1)
             ->get();
 
         return response()->json($data);
@@ -1714,6 +1717,7 @@ class AddOnPengkajianController extends Controller
             ->where('NOPEN', $nopen)
             ->where('ID', $ID)
             ->where('STATUS', 1)
+            ->where('INA_GROUPER', 1)
             ->update([
                 'STATUS' => 0,
             ]);

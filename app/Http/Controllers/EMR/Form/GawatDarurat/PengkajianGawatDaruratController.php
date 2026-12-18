@@ -915,6 +915,9 @@ class PengkajianGawatDaruratController extends Controller
                     )
                     ->where('diag.NOPEN', $getDataKunjungan->NOPEN)
                     ->where('diag.STATUS', 1)
+                    ->where('diag.INA_GROUPER', 1)
+                    ->orderByRaw('CASE WHEN diag.UTAMA = 1 THEN 0 ELSE 1 END ASC')
+                    ->orderBy('diag.ID', 'ASC')
                     ->get();
 
                 // ==========================================
