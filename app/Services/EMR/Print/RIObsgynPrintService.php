@@ -2249,6 +2249,8 @@ class RIObsgynPrintService implements PrintDataInterface
                 'KESADARAN',
             ]);
 
+        $detailRisikoJatuh = [];
+
         if ($morse) {
             $centangMorse = static function ($nilai, $pilihan): string {
                 return (string) ($nilai ?? '') === (string) $pilihan ? '☑' : '☐';
