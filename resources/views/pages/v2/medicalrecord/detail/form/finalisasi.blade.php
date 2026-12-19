@@ -20,32 +20,25 @@
     $bolehFinalisasi = false;
 
     if ($user) {
-        if ($role === 'dokter' && $user->hasRole('admin')) {
-            // Admin boleh finalisasi bagian dokter.
-            $bolehFinalisasi = true;
+        // Form Pengkajian Khusus boleh difinalisasi dokter maupun perawat.
+        if ($jenis === 'non-cppt' && $sub === 'KHUSUS') {
+            $jenisDiizinkan = [1, 2, 11];
         } else {
             $jenisDiizinkan = match ($role) {
-                'dokter' => [1, 11], // pengkajian medis (dokter)
-                'perawat' => [2, 11],    // pengkajian keperawatan
+                'dokter' => [1, 11],
+                'perawat' => [2, 11],
                 default => [],
             };
+        }
 
-            if ($jenisDiizinkan !== []) {
-                $bolehFinalisasi = \Illuminate\Support\Facades\DB::table(
-                    'simrspku_klaim.model_has_roles as mhr'
-                )
-                    ->join(
-                        'simrspku_klaim.roles as r',
-                        'r.id',
-                        '=',
-                        'mhr.role_id'
-                    )
+        $bolehFinalisasi = $user->hasRole('admin')
+            || ($jenisDiizinkan !== [] &&
+                \Illuminate\Support\Facades\DB::table('simrspku_klaim.model_has_roles as mhr')
+                    ->join('simrspku_klaim.roles as r', 'r.id', '=', 'mhr.role_id')
                     ->where('mhr.model_id', $user->ID)
                     ->where('mhr.model_type', $user->getMorphClass())
                     ->whereIn('r.jenis', $jenisDiizinkan)
-                    ->exists();
-            }
-        }
+                    ->exists());
     }
 @endphp
 

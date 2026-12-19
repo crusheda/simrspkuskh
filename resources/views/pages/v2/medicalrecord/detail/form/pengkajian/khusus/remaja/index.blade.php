@@ -287,6 +287,12 @@
     'use strict';
 
     const $form = $('#form_khusus_remaja');
+    const kunjungan = @json($kunjungan ?? $list['kunjungan'] ?? null);
+
+    if (!kunjungan) {
+        console.error('Nomor kunjungan tidak ditemukan.');
+        return;
+    }
 
     let isDataLoading = false;
     let isDataSaving = false;
