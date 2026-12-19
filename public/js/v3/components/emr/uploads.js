@@ -136,7 +136,7 @@
                 return;
             }
 
-            if (file.size > 20 * 1024 * 1024) {
+            if (file.size > 10 * 1024 * 1024) {
                 // showError('Ukuran file maksimal 20 MB.');
                 showError('Ukuran file maksimal 10 MB.');
                 return;
