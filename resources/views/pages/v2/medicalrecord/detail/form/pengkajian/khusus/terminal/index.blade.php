@@ -670,6 +670,12 @@
     'use strict';
 
     const $form = $('#form_khusus_terminal');
+    const kunjungan = @json($kunjungan ?? $list['kunjungan'] ?? null);
+
+    if (!kunjungan) {
+        console.error('Nomor kunjungan tidak ditemukan.');
+        return;
+    }
 
     if (!$form.length) {
         return;
@@ -683,6 +689,27 @@
     let pendingSave = false;
     let pendingData = null;
     let lastSavedPayload = null;
+
+    $(document).ready(function() {
+        // Hanya memperbolehkan checkbox dipilih salah satu saja
+        $('.single-checkbox').on('change', function () {
+            if (!this.checked) return;
+            $('input.single-checkbox[name="' + this.name + '"]')
+                .not(this)
+                .prop('checked', false);
+        });
+        $('.single-checkbox-bos').on('change', function () {
+            // Jika checkbox di-uncheck, langsung kembalikan ke checked
+            if (!this.checked) {
+                this.checked = true;
+                return;
+            }
+            // Uncheck pilihan lain dengan name yang sama
+            $('input.single-checkbox-bos[name="' + this.name + '"]')
+                .not(this)
+                .prop('checked', false);
+        });
+    })
 
     // ==========================================================
     // FIELD MAPPING
