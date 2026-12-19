@@ -455,6 +455,19 @@
                                 </span>
                             </a>
 
+                            <a href="javascript:void(0);"
+                                class="list-group-item list-group-item-action menu-item menu-parent js-final d-flex align-items-center"
+                                data-form="pengkajian-khusus-risiko"
+                                data-group="khusus">
+                                    <span>Form Pengkajian Risiko Pasien</span>
+
+                                    <span class="ms-auto d-flex align-items-center gap-1">
+                                        <i class="ri-nurse-line text-bg-warning d-none js-final-icon px-1 rounded"
+                                        data-final-key="kh_pengkajian_risiko"
+                                        title="Sudah difinalisasi"></i>
+                                    </span>
+                            </a>
+
                             <div class="list-group-item menu-group-title p-2" data-group="lain">
                                 <h5 class="mt-2 ms-3">PENGKAJIAN LAIN</h5>
                             </div>

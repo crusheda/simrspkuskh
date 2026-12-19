@@ -45,6 +45,7 @@ use App\Http\Controllers\EMR\Form\Khusus\PengkajianKhususKecanduanObatAlkoholCon
 use App\Http\Controllers\EMR\Form\Khusus\PengkajianKhususKorbanKekerasanController;
 use App\Http\Controllers\EMR\Form\Khusus\PengkajianKhususPenyakitMenularController;
 use App\Http\Controllers\EMR\Form\Khusus\PengkajianKhususLanjutanController;
+use App\Http\Controllers\EMR\Form\Khusus\PengkajianRisikoPasienController;
 
 use App\Http\Controllers\EMR\Form\Lain\LembarTransferPasienInternalController;
 use App\Http\Controllers\EMR\Form\Lain\DischargePlanningController;
@@ -1667,6 +1668,7 @@ class EMRController extends Controller
             'pengkajian-khusus-korbankekerasan'         => PengkajianKhususKorbanKekerasanController::class,
             'pengkajian-khusus-penyakitmenular'         => PengkajianKhususPenyakitMenularController::class,
             'pengkajian-khusus-lanjutan'                => PengkajianKhususLanjutanController::class,
+            'pengkajian-khusus-risiko'                  => PengkajianRisikoPasienController::class,
 
             'form-transfer-pasien'                      => LembarTransferPasienInternalController::class,
             'form-discharge-planning'                   => DischargePlanningController::class,

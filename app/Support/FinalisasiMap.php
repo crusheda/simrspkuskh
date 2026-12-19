@@ -339,6 +339,11 @@ final class FinalisasiMap
             'service' => KHLanjutanPrintService::class,
         ],
 
+        'kh_pengkajian_risiko' => [
+            'form' => 'pengkajian-khusus-risiko',
+            'sub' => 'KHUSUS',
+        ],
+
         // =====================================================================
         // FORM LAIN
         // =====================================================================

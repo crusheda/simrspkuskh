@@ -43,6 +43,7 @@ use App\Http\Controllers\EMR\Form\Khusus\PengkajianKhususKecanduanObatAlkoholCon
 use App\Http\Controllers\EMR\Form\Khusus\PengkajianKhususKorbanKekerasanController;
 use App\Http\Controllers\EMR\Form\Khusus\PengkajianKhususPenyakitMenularController;
 use App\Http\Controllers\EMR\Form\Khusus\PengkajianKhususLanjutanController;
+use App\Http\Controllers\EMR\Form\Khusus\PengkajianRisikoPasienController;
 use App\Http\Controllers\EMR\Form\Lain\LembarTransferPasienInternalController;
 use App\Http\Controllers\EMR\Form\Lain\DischargePlanningController;
 use App\Http\Controllers\EMR\ApiRehabMedikController;
@@ -262,6 +263,9 @@ Route::prefix('v2')->middleware(['web','auth'])->group(function () { // SIRMED v
                     // LANJUTAN
                         Route::get('emr/form/pengkajian/khu/lanjutan/{kunjungan}', [PengkajianKhususLanjutanController::class, 'getFormKhusus']);
                         Route::post('emr/form/pengkajian/khu/lanjutan/{kunjungan}/simpan', [PengkajianKhususLanjutanController::class, 'simpanFormKhusus']);
+                    //PENGKAJIAN RISIKO
+                        Route::get('emr/form/pengkajian/khu/risiko/{kunjungan}',[PengkajianRisikoPasienController::class, 'getFormKhusus']);
+                        Route::post('emr/form/pengkajian/khu/risiko/{kunjungan}/simpan',[PengkajianRisikoPasienController::class, 'simpanFormKhusus']);
 
             // ADD ON ✨✨✨✨✨
                 // ASAL RUJUKAN / PPK
