@@ -522,6 +522,28 @@ class ApiUploadController extends Controller
 
         $uploadedFile = $request->file('file');
 
+        // if ($uploadedFile && !$uploadedFile->isValid()) {
+        //     logger()->error('EMR UPLOAD ERROR', [
+        //         'error_code' => $uploadedFile->getError(),
+        //         'error_message' => $uploadedFile->getErrorMessage(),
+        //         'upload_max_filesize' => ini_get('upload_max_filesize'),
+        //         'post_max_size' => ini_get('post_max_size'),
+        //         'upload_tmp_dir' => ini_get('upload_tmp_dir'),
+        //         'sys_temp_dir' => sys_get_temp_dir(),
+        //     ]);
+
+        //     return response()->json([
+        //         'success' => false,
+        //         'message' => 'Upload gagal pada PHP.',
+        //         'debug' => config('app.debug') ? [
+        //             'error_code' => $uploadedFile->getError(),
+        //             'error_message' => $uploadedFile->getErrorMessage(),
+        //             'upload_max_filesize' => ini_get('upload_max_filesize'),
+        //             'post_max_size' => ini_get('post_max_size'),
+        //         ] : null,
+        //     ], 422);
+        // }
+
         $temporaryFiles = [];
         $storedPath = null;
 
