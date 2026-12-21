@@ -2,27 +2,25 @@
     $role = $role ?? 'dokter';
     $formId = $formId ?? ('form_' . $jenis . '_' . $role);
     $formKey = $formKey ?? '';
-    // $form = $form ?? '';
     $sub = $sub ?? 'DOKTER';
     $kunjungan = $kunjungan ?? '';
     $initialFinalisasi = $initialFinalisasi ?? null;
     $isInitialFinal = (bool) ($initialFinalisasi['is_final'] ?? false);
 
-    // // Nilai ini harus sama dengan kolom r.jenis di database.
-    // $jenisUserByRole = [
-    //     'dokter' => 1,
-    //     'perawat' => 2, // Sesuaikan dengan nilai r.jenis untuk perawat.
-    // ];
-
-    // $jenisUser = $jenisUserByRole[$role] ?? null;
-
     $user = auth()->user();
     $bolehFinalisasi = false;
 
     if ($user) {
-        // Form Pengkajian Khusus boleh difinalisasi dokter maupun perawat.
-        if ($jenis === 'non-cppt' && $sub === 'KHUSUS') {
-            $jenisDiizinkan = [1, 2, 11];
+        if ($jenis == 'non-cppt') {
+            if ($sub === 'KHUSUS') {
+                $jenisDiizinkan = [1, 2, 11];
+            } elseif ($sub == 'ANESTESI') {
+                $jenisDiizinkan = [1, 2, 11];
+            } elseif ($sub == 'BEDAH') {
+                $jenisDiizinkan = [1, 2, 11];
+            } else {
+                // $jenisDiizinkan = [1, 2, 11];
+            }
         } else {
             $jenisDiizinkan = match ($role) {
                 'dokter' => [1, 11],

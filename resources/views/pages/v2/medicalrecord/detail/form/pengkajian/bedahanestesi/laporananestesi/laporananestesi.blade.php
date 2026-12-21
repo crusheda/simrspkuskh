@@ -1471,7 +1471,7 @@
             'jenis' => 'non-cppt',
             'formId' => 'form_laporan_anestesi',
             'formKey' => 'lap_anestesi',
-            'sub' => 'PENATA-ANESTESI',
+            'sub' => 'ANESTESI',
             'kunjungan' => $kunjungan ?? $list['kunjungan'],
         ]
     )
