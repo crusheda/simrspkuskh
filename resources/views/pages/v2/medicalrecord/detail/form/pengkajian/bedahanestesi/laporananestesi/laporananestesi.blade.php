@@ -105,7 +105,7 @@
 
             <div class="col-md-3">
                 <div class="form-group mb-3">
-                    <label class="form-label">Tekanan Darah</label>
+                    <label class="form-label">Tekanan Darah Pra Induksi</label>
                     <div class="input-group">
                         <input type="number" class="form-control" name="la_tensi_sis">
                         <span class="input-group-text">/</span>

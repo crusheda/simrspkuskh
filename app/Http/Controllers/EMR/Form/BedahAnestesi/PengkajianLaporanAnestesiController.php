@@ -206,20 +206,18 @@ class PengkajianLaporanAnestesiController extends Controller
             'updated_at' => now(),
         ];
 
-        $exists = DB::table('simrspku_pengkajian.laporan_anestesi')
-            ->where('NOKUNJ', $KUNJUNGAN)
-            ->exists();
+        // Simpan atau perbarui berdasarkan NOKUNJ.
+        $data['created_at'] = now();
 
-        if ($exists) {
-            DB::table('simrspku_pengkajian.laporan_anestesi')
-                ->where('NOKUNJ', $KUNJUNGAN)
-                ->update($data);
-        } else {
-            $data['created_at'] = now();
-
-            DB::table('simrspku_pengkajian.laporan_anestesi')
-                ->insert($data);
-        }
+        DB::table('simrspku_pengkajian.laporan_anestesi')
+            ->upsert(
+                [$data],
+                ['NOKUNJ'],
+                array_values(array_diff(
+                    array_keys($data),
+                    ['NOKUNJ', 'created_at']
+                ))
+            );
 
         return response()->json([
             'success' => true,
