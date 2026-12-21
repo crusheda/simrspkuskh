@@ -300,7 +300,7 @@
     /* ==========================================================
         URL
     =========================================================== */
-    const BASE_URL = `/api/v2/emr/form/pengkajian/bedans/laporanpascaanestesi/${kunjungan}`;
+    const BASE_URL = `/api/v2/emr/form/pengkajian/bedans/laporanpascaanestesi/${window.EMRData.kunjungan}`;
     const URL_FORM_GET = BASE_URL;
     const URL_FORM_SAVE = `${BASE_URL}/simpan`;
     const URL_MONITORING_GET = `${BASE_URL}/monitoring`;
@@ -484,7 +484,7 @@
         const data = getFormDataByName(
             $form,
             {
-                NOKUNJ: kunjungan
+                NOKUNJ: window.EMRData.kunjungan
             }
         );
 
@@ -1358,7 +1358,7 @@
                 id:
                     selectedMonitoring.id,
                 NOKUNJ:
-                    kunjungan,
+                    window.EMRData.kunjungan,
                 waktu:
                     waktu,
                 nilai:

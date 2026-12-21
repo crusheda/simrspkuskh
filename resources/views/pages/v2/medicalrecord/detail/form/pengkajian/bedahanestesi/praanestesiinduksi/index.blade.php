@@ -728,7 +728,7 @@
         isDataLoading = true;
 
         $.ajax({
-            url: `/api/v2/emr/form/pengkajian/bedans/praanestesiinduksi/${kunjungan}`,
+            url: `/api/v2/emr/form/pengkajian/bedans/praanestesiinduksi/${window.EMRData.kunjungan}`,
             type: 'GET',
             dataType: 'json',
 
@@ -1088,13 +1088,13 @@
         }
 
         const data = getFormDataByName($form, {
-            NOKUNJ: kunjungan
+            NOKUNJ: window.EMRData.kunjungan
         });
 
         isDataSaving = true;
 
         $.ajax({
-            url: `/api/v2/emr/form/pengkajian/bedans/praanestesiinduksi/${kunjungan}/simpan`,
+            url: `/api/v2/emr/form/pengkajian/bedans/praanestesiinduksi/${window.EMRData.kunjungan}/simpan`,
             type: 'POST',
             data: data,
 
