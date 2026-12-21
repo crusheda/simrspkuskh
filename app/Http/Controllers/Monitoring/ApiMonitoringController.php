@@ -1606,6 +1606,7 @@ class ApiMonitoringController extends Controller
                     'params' => [
                         'PKUNJUNGAN' => $PKUNJUNGAN,
                         'IMAGES_PATH' => public_path() . "/doc/input/kwitansiResep/",
+                        'PUBLIC_PATH' => public_path() . "/",
                     ],
                     'db_connection' => [
                         'driver'   => config('database.connections.db_custom.driver'),

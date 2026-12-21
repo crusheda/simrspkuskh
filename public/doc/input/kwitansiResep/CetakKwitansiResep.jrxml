@@ -153,8 +153,11 @@
 	<parameter name="CETAK_HEADER" class="java.lang.String">
 		<defaultValueExpression><![CDATA[1]]></defaultValueExpression>
 	</parameter>
+	<parameter name="PUBLIC_PATH" class="java.lang.String">
+		<defaultValueExpression><![CDATA[" "]]></defaultValueExpression>
+	</parameter>
 	<queryString>
-		<![CDATA[call layanan.CetakFakturResep($P{PKUNJUNGAN})]]>
+		<![CDATA[call simrspku_klaim.CetakFakturResep($P{PKUNJUNGAN})]]>
 	</queryString>
 	<field name="PPK" class="java.lang.Integer">
 		<fieldDescription><![CDATA[Pemberi Pelayanan Kesehatan]]></fieldDescription>
@@ -193,8 +196,26 @@
 	</field>
 	<field name="NORM" class="java.lang.String"/>
 	<field name="JENISRESEP" class="java.lang.String"/>
+	<field name="SIGNATURE_PATH" class="java.lang.String"/>
 	<background>
-		<band splitType="Stretch"/>
+		<band splitType="Stretch">
+			<staticText>
+				<reportElement x="360" y="-76" width="125" height="12" uuid="2a4e2cdb-b65c-464a-afe0-fe485ed002eb"/>
+				<box leftPadding="3"/>
+				<textElement textAlignment="Center" verticalAlignment="Top" markup="html">
+					<font size="9"/>
+				</textElement>
+				<text><![CDATA[Nama Terang]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="360" y="-89" width="125" height="12" uuid="9e680821-3019-432d-9086-a144577ac3ae"/>
+				<box leftPadding="3"/>
+				<textElement textAlignment="Center" verticalAlignment="Bottom" markup="html">
+					<font size="9"/>
+				</textElement>
+				<text><![CDATA[(_______________________)]]></text>
+			</staticText>
+		</band>
 	</background>
 	<pageHeader>
 		<band height="168" splitType="Stretch">
@@ -436,6 +457,12 @@
 				</textElement>
 				<text><![CDATA[Hamil]]></text>
 			</staticText>
+			<image hAlign="Center" vAlign="Middle">
+				<reportElement x="240" y="128" width="50" height="39" uuid="6d9bae38-7b47-49cb-b3c9-4c3280c2354c">
+					<printWhenExpression><![CDATA[$F{SIGNATURE_PATH} != null && !$F{SIGNATURE_PATH}.trim().isEmpty()]]></printWhenExpression>
+				</reportElement>
+				<imageExpression><![CDATA[$P{PUBLIC_PATH} + "storage/" + $F{SIGNATURE_PATH}]]></imageExpression>
+			</image>
 		</band>
 	</pageHeader>
 	<detail>
@@ -986,28 +1013,12 @@
 				</graphicElement>
 			</line>
 			<staticText>
-				<reportElement x="212" y="57" width="125" height="12" uuid="2a4e2cdb-b65c-464a-afe0-fe485ed002eb"/>
-				<box leftPadding="3"/>
-				<textElement textAlignment="Center" verticalAlignment="Top" markup="html">
-					<font size="9"/>
-				</textElement>
-				<text><![CDATA[Nama Terang]]></text>
-			</staticText>
-			<staticText>
 				<reportElement x="11" y="43" width="82" height="15" uuid="a17d616d-7b28-45c0-b921-daf79fd29719"/>
 				<box leftPadding="3"/>
 				<textElement verticalAlignment="Top" markup="html">
 					<font size="9"/>
 				</textElement>
 				<text><![CDATA[Alamat]]></text>
-			</staticText>
-			<staticText>
-				<reportElement x="212" y="44" width="125" height="12" uuid="9e680821-3019-432d-9086-a144577ac3ae"/>
-				<box leftPadding="3"/>
-				<textElement textAlignment="Center" verticalAlignment="Bottom" markup="html">
-					<font size="9"/>
-				</textElement>
-				<text><![CDATA[(_______________________)]]></text>
 			</staticText>
 			<staticText>
 				<reportElement x="11" y="3" width="82" height="15" uuid="7e75b070-f536-48e1-8878-2b5a213af61d"/>
