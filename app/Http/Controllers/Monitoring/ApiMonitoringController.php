@@ -1557,17 +1557,48 @@ class ApiMonitoringController extends Controller
             $tempPaths = [];
 
             // Proses setiap PNOMOR
-            foreach ($listKunjungan as $index => $PKUNJUNGAN) {
-                $show2 = DB::select('CALL simrspku_klaim.CetakFakturResep(?)',[$PKUNJUNGAN]);
-                // print_r($show2);
-                // die();
+            // foreach ($listKunjungan as $index => $PKUNJUNGAN) {
+            //     $show2 = DB::select('CALL simrspku_klaim.CetakFakturResep(?)',[$PKUNJUNGAN]);
+            //     // print_r($show2);
+            //     // die();
 
-                $path = 'files/kwitansiResep/'.$tahun.'/'.$bulan.'/'.$tgl.'/'.$kunjungan;
-                $output = storage_path().'/app/public/'.$path;
+            //     $path = 'files/kwitansiResep/'.$tahun.'/'.$bulan.'/'.$tgl.'/'.$kunjungan;
+            //     $output = storage_path().'/app/public/'.$path;
 
-                $outputDir = dirname($output);
-                if (!File::exists($outputDir)) {
-                    File::makeDirectory($outputDir, 0755, true); // true = recursive
+            //     $outputDir = dirname($output);
+            //     if (!File::exists($outputDir)) {
+            //         File::makeDirectory($outputDir, 0755, true); // true = recursive
+            //     }
+
+            //     $options = [
+            //         'format' => ['pdf'],
+            //         'params' => [
+            //             'PKUNJUNGAN' => $PKUNJUNGAN,
+            //             'IMAGES_PATH' => public_path() . "/doc/input/kwitansiResep/",
+            //         ],
+            //         'db_connection' => [
+            //             'driver'   => config('database.connections.db_custom.driver'),
+            //             'host'     => config('database.connections.db_custom.host'),
+            //             'port'     => config('database.connections.db_custom.port'),
+            //             'username' => config('database.connections.db_custom.username'),
+            //             'password' => config('database.connections.db_custom.password'),
+            //             'database' => config('database.connections.db_custom.database'),
+            //         ],
+            //     ];
+
+            //     // Proses JasperReport untuk setiap PNOMOR
+            //     $jasper->process($input, $output, $options)->execute();
+            //     $tempPaths[] = "{$output}.pdf"; // Simpan path PDF sementara
+            // }
+
+            foreach ($listKunjungan as $PKUNJUNGAN) {
+                $tempBase = storage_path(
+                    "/app/public/files/kwitansiResep/{$tahun}/{$bulan}/{$tgl}/temp_{$PKUNJUNGAN}"
+                );
+
+                $tempDir = dirname($tempBase);
+                if (!File::exists($tempDir)) {
+                    File::makeDirectory($tempDir, 0755, true);
                 }
 
                 $options = [
@@ -1586,9 +1617,8 @@ class ApiMonitoringController extends Controller
                     ],
                 ];
 
-                // Proses JasperReport untuk setiap PNOMOR
-                $jasper->process($input, $output, $options)->execute();
-                $tempPaths[] = "{$output}.pdf"; // Simpan path PDF sementara
+                $jasper->process($input, $tempBase, $options)->execute();
+                $tempPaths[] = "{$tempBase}.pdf";
             }
 
             // Gabungkan semua PDF yang dihasilkan
