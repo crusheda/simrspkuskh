@@ -409,429 +409,108 @@ class AddOnPengkajianController extends Controller
             return $data;
     }
 
-    // public function getRiwayatLaborat($kunjungan) {
-    //     $kunjunganList = DB::table('pendaftaran.pendaftaran as pp')
-    //         ->leftJoin('pendaftaran.kunjungan as pk', 'pk.NOPEN', '=', 'pp.NOMOR')
-    //         ->where('pp.STATUS', '!=', 0)
-    //         ->where('pk.STATUS', '!=', 0)
-    //         ->whereRaw(
-    //             '(pp.NORM, DATE(pp.TANGGAL)) = (
-    //                 SELECT
-    //                     pp1.NORM,
-    //                     DATE(pp1.TANGGAL)
-    //                 FROM pendaftaran.kunjungan as pk1
-    //                 LEFT JOIN pendaftaran.pendaftaran as pp1
-    //                     ON pp1.NOMOR = pk1.NOPEN
-    //                     AND pp1.STATUS != 0
-    //                 WHERE pk1.NOMOR = ?
-    //             )',
-    //             [$kunjungan]
-    //         )
-    //         ->pluck('pk.NOMOR');
-    //     // print_r($kunjunganList);
-    //     // die();
-    //     $data = DB::table('layanan.hasil_lab as hlab')
-    //         ->join('layanan.tindakan_medis as tm', 'hlab.TINDAKAN_MEDIS', '=', 'tm.ID')
-    //         ->leftJoin('layanan.catatan_hasil_lab as chl', 'tm.KUNJUNGAN', '=', 'chl.KUNJUNGAN')
-    //         ->leftJoin('master.dokter as dok', 'chl.DOKTER', '=', 'dok.ID')
-    //         ->leftJoin('master.pegawai as mp', 'dok.NIP', '=', 'mp.NIP')
-    //         ->leftJoin('layanan.petugas_tindakan_medis as ptm', function ($join) {
-    //             $join->on('ptm.TINDAKAN_MEDIS', '=', 'tm.ID')
-    //                 ->where('ptm.JENIS', 6)
-    //                 ->where('ptm.KE', 1)
-    //                 ->where('ptm.STATUS', '<>', 0);
-    //         })
-    //         ->leftJoin('master.pegawai as mpper', 'ptm.MEDIS', '=', 'mpper.ID')
-    //         ->join('master.parameter_tindakan_lab as ptl', 'hlab.PARAMETER_TINDAKAN', '=', 'ptl.ID')
-    //         ->leftJoin('master.referensi as sl', function ($join) {
-    //             $join->on('ptl.SATUAN', '=', 'sl.ID')
-    //                 ->where('sl.JENIS', 35);
-    //         })
-    //         ->join('master.tindakan as mt', 'ptl.TINDAKAN', '=', 'mt.ID')
-    //         ->leftJoin('master.mapping_group_pemeriksaan as mgp', function ($join) {
-    //             $join->on('mt.ID', '=', 'mgp.PEMERIKSAAN')
-    //                 ->where('mgp.STATUS', 1);
-    //         })
-    //         ->leftJoin('master.group_pemeriksaan as kgl', function ($join) {
-    //             $join->on('mgp.GROUP_PEMERIKSAAN_ID', '=', 'kgl.ID')
-    //                 ->where('kgl.JENIS', 8)
-    //                 ->where('kgl.STATUS', 1);
-    //         })
-    //         ->leftJoin('master.group_pemeriksaan as ggl', function ($join) {
-    //             $join->on(
-    //                 'ggl.KODE',
-    //                 '=',
-    //                 DB::raw('LEFT(kgl.KODE, 2)')
-    //             )
-    //             ->where('ggl.JENIS', 8)
-    //             ->where('ggl.STATUS', 1);
-    //         })
-    //         ->join('pendaftaran.kunjungan as pk', 'tm.KUNJUNGAN', '=', 'pk.NOMOR')
-    //         ->join('pendaftaran.pendaftaran as pp', 'pk.NOPEN', '=', 'pp.NOMOR')
-    //         ->join('master.pasien as p', 'pp.NORM', '=', 'p.NORM')
-    //         ->leftJoin('master.referensi as rjk', function ($join) {
-    //             $join->on('p.JENIS_KELAMIN', '=', 'rjk.ID')
-    //                 ->where('rjk.JENIS', 2);
-    //         })
-    //         ->leftJoin('layanan.order_lab as ks', 'pk.REF', '=', 'ks.NOMOR')
-    //         ->leftJoin('pendaftaran.kunjungan as kj', 'ks.KUNJUNGAN', '=', 'kj.NOMOR')
-    //         ->leftJoin('master.ruangan as r', function ($join) {
-    //             $join->on('kj.RUANGAN', '=', 'r.ID')
-    //                 ->where('r.JENIS', 5);
-    //         })
-    //         ->leftJoin('master.dokter as dokasal', 'ks.DOKTER_ASAL', '=', 'dokasal.ID')
-    //         ->leftJoin('master.pegawai as mpasal', 'dokasal.NIP', '=', 'mpasal.NIP')
-    //         ->select([
-    //             DB::raw("LPAD(p.NORM, 8, '0') AS NORM"),
-    //             DB::raw("master.getNamaLengkap(p.NORM) AS NAMALENGKAP"),
-    //             DB::raw("CONCAT(rjk.DESKRIPSI, ' / ', DATE_FORMAT(p.TANGGAL_LAHIR, '%d-%m-%Y')) AS JKTGLLAHIR"),
-
-    //             DB::raw("master.getNamaLengkapPegawai(mp.NIP) AS DOKTER"),
-    //             'mp.NIP AS NIPDPJP',
-
-    //             DB::raw("master.getNamaLengkapPegawai(mpasal.NIP) AS DOKTERASAL"),
-    //             DB::raw("master.getNamaLengkapPegawai(mpper.NIP) AS ANALIS"),
-
-    //             'pk.NOPEN',
-    //             'pk.MASUK AS TGLREG',
-    //             'hlab.TANGGAL AS TANGGALHASIL',
-    //             'chl.CATATAN',
-
-    //             'r.DESKRIPSI AS UNITPENGANTAR',
-    //             'ks.ALASAN AS DIAGNOSA',
-
-    //             'tm.KUNJUNGAN',
-
-    //             'ggl.DESKRIPSI AS GROUPLAB',
-    //             'kgl.DESKRIPSI AS KLPLAB',
-
-    //             'mt.NAMA AS NAMATINDAKAN',
-    //             'ptl.PARAMETER',
-
-    //             DB::raw("IFNULL(hlab.NILAI_NORMAL, ptl.NILAI_RUJUKAN) AS NILAI_RUJUKAN"),
-    //             'hlab.HASIL',
-    //             DB::raw("IFNULL(hlab.SATUAN, sl.DESKRIPSI) AS SATUAN"),
-    //             'hlab.KETERANGAN',
-    //         ])
-    //         ->whereIn('kj.NOMOR', $kunjunganList)
-    //         ->where('hlab.STATUS', 1)
-    //         ->whereNotNull('hlab.HASIL')
-    //         ->where('hlab.HASIL', '<>', '')
-    //         ->orderBy('ggl.ID')
-    //         ->orderBy('kgl.ID')
-    //         ->orderBy('mt.ID')
-    //         ->orderBy('ptl.INDEKS')
-    //         ->get();
-
-    //         return $data;
-    // }
-
-    // public function getRiwayatLaborat($kunjungan)
-    // {
-    //     /*
-    //     |--------------------------------------------------------------------------
-    //     | AMBIL DAFTAR KUNJUNGAN PASIEN
-    //     |--------------------------------------------------------------------------
-    //     | Riwayat berdasarkan NORM dan tanggal pendaftaran yang sama
-    //     |--------------------------------------------------------------------------
-    //     */
-    //     $kunjunganList = DB::table('pendaftaran.pendaftaran as pp')
-    //         ->leftJoin('pendaftaran.kunjungan as pk', 'pk.NOPEN', '=', 'pp.NOMOR')
-    //         ->where('pp.STATUS', '!=', 0)
-    //         ->where('pk.STATUS', '!=', 0)
-    //         ->whereRaw(
-    //             '(pp.NORM, DATE(pp.TANGGAL)) = (
-    //                 SELECT
-    //                     pp1.NORM,
-    //                     DATE(pp1.TANGGAL)
-    //                 FROM pendaftaran.kunjungan as pk1
-    //                 LEFT JOIN pendaftaran.pendaftaran as pp1
-    //                     ON pp1.NOMOR = pk1.NOPEN
-    //                     AND pp1.STATUS != 0
-    //                 WHERE pk1.NOMOR = ?
-    //             )',
-    //             [$kunjungan]
-    //         )
-    //         ->pluck('pk.NOMOR');
-
-    //     /*
-    //     |--------------------------------------------------------------------------
-    //     | AMBIL RIWAYAT PEMERIKSAAN LABORATORIUM
-    //     |--------------------------------------------------------------------------
-    //     | Base query menggunakan layanan.tindakan_medis
-    //     | agar pemeriksaan tetap tampil walaupun belum ada hasil_lab
-    //     |--------------------------------------------------------------------------
-    //     */
-    //     $data = DB::table('layanan.tindakan_medis as tm')
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | HASIL LAB
-    //         |--------------------------------------------------------------------------
-    //         | LEFT JOIN agar tindakan tanpa hasil_lab tetap muncul
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('layanan.hasil_lab as hlab', function ($join) {
-    //             $join->on('hlab.TINDAKAN_MEDIS', '=', 'tm.ID')
-    //                 ->where('hlab.STATUS', 1)
-    //                 ->whereNotNull('hlab.HASIL')
-    //                 ->where('hlab.HASIL', '<>', '');
-    //         })
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | CATATAN HASIL LAB
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('layanan.catatan_hasil_lab as chl', 'tm.KUNJUNGAN', '=', 'chl.KUNJUNGAN')
-    //         ->leftJoin('master.dokter as dok', 'chl.DOKTER', '=', 'dok.ID')
-    //         ->leftJoin('master.pegawai as mp', 'dok.NIP', '=', 'mp.NIP')
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | PETUGAS / ANALIS LABORATORIUM
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('layanan.petugas_tindakan_medis as ptm', function ($join) {
-    //             $join->on('ptm.TINDAKAN_MEDIS', '=', 'tm.ID')
-    //                 ->where('ptm.JENIS', 6)
-    //                 ->where('ptm.KE', 1)
-    //                 ->where('ptm.STATUS', '<>', 0);
-    //         })
-    //         ->leftJoin('master.pegawai as mpper', 'ptm.MEDIS', '=', 'mpper.ID')
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | TINDAKAN LABORATORIUM
-    //         |--------------------------------------------------------------------------
-    //         | Join tindakan langsung dari tindakan_medis
-    //         | agar pemeriksaan tanpa parameter tetap muncul
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->join('master.tindakan as mt', function ($join) {
-    //             $join->on('tm.TINDAKAN', '=', 'mt.ID')
-    //                 ->where('mt.STATUS', 1);
-    //         })
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | PARAMETER TINDAKAN LAB
-    //         |--------------------------------------------------------------------------
-    //         | LEFT JOIN agar tindakan tanpa parameter tidak terbuang
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('master.parameter_tindakan_lab as ptl', function ($join) {
-    //             $join->on('hlab.PARAMETER_TINDAKAN', '=', 'ptl.ID')
-    //                 ->where('ptl.STATUS', 1)
-    //                 ->whereRaw("TRIM(ptl.PARAMETER) <> ''");
-    //         })
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | SATUAN
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('master.referensi as sl', function ($join) {
-    //             $join->on('ptl.SATUAN', '=', 'sl.ID')
-    //                 ->where('sl.JENIS', 35);
-    //         })
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | GROUP PEMERIKSAAN
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('master.mapping_group_pemeriksaan as mgp', function ($join) {
-    //             $join->on('mt.ID', '=', 'mgp.PEMERIKSAAN')
-    //                 ->where('mgp.STATUS', 1);
-    //         })
-    //         ->leftJoin('master.group_pemeriksaan as kgl', function ($join) {
-    //             $join->on('mgp.GROUP_PEMERIKSAAN_ID', '=', 'kgl.ID')
-    //                 ->where('kgl.JENIS', 8)
-    //                 ->where('kgl.STATUS', 1);
-    //         })
-    //         ->leftJoin('master.group_pemeriksaan as ggl', function ($join) {
-    //             $join->on(
-    //                 'ggl.KODE',
-    //                 '=',
-    //                 DB::raw('LEFT(kgl.KODE, 2)')
-    //             )
-    //             ->where('ggl.JENIS', 8)
-    //             ->where('ggl.STATUS', 1);
-    //         })
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | KUNJUNGAN DAN PENDAFTARAN
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->join('pendaftaran.kunjungan as pk', 'tm.KUNJUNGAN', '=', 'pk.NOMOR')
-    //         ->join('pendaftaran.pendaftaran as pp', 'pk.NOPEN', '=', 'pp.NOMOR')
-    //         ->join('master.pasien as p', 'pp.NORM', '=', 'p.NORM')
-    //         ->leftJoin('master.referensi as rjk', function ($join) {
-    //             $join->on('p.JENIS_KELAMIN', '=', 'rjk.ID')
-    //                 ->where('rjk.JENIS', 2);
-    //         })
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | ORDER LAB
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('layanan.order_lab as ks', 'pk.REF', '=', 'ks.NOMOR')
-    //         ->leftJoin('pendaftaran.kunjungan as kj', 'ks.KUNJUNGAN', '=', 'kj.NOMOR')
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | RUANGAN ASAL
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('master.ruangan as r', function ($join) {
-    //             $join->on('kj.RUANGAN', '=', 'r.ID')
-    //                 ->where('r.JENIS', 5);
-    //         })
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | DOKTER ASAL
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->leftJoin('master.dokter as dokasal', 'ks.DOKTER_ASAL', '=', 'dokasal.ID')
-    //         ->leftJoin('master.pegawai as mpasal', 'dokasal.NIP', '=', 'mpasal.NIP')
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | SELECT DATA
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->select([
-    //             DB::raw("LPAD(p.NORM, 8, '0') AS NORM"),
-    //             DB::raw("master.getNamaLengkap(p.NORM) AS NAMALENGKAP"),
-    //             DB::raw("
-    //                 CONCAT(
-    //                     rjk.DESKRIPSI,
-    //                     ' / ',
-    //                     DATE_FORMAT(p.TANGGAL_LAHIR, '%d-%m-%Y')
-    //                 ) AS JKTGLLAHIR
-    //             "),
-    //             DB::raw("master.getNamaLengkapPegawai(mp.NIP) AS DOKTER"),
-    //             'mp.NIP AS NIPDPJP',
-    //             DB::raw("master.getNamaLengkapPegawai(mpasal.NIP) AS DOKTERASAL"),
-    //             DB::raw("master.getNamaLengkapPegawai(mpper.NIP) AS ANALIS"),
-    //             'pk.NOPEN',
-    //             'pk.MASUK AS TGLREG',
-    //             'hlab.TANGGAL AS TANGGALHASIL',
-    //             'chl.CATATAN',
-    //             'r.DESKRIPSI AS UNITPENGANTAR',
-    //             'ks.ALASAN AS DIAGNOSA',
-    //             'tm.KUNJUNGAN',
-    //             'ggl.DESKRIPSI AS GROUPLAB',
-    //             'kgl.DESKRIPSI AS KLPLAB',
-    //             'mt.NAMA AS NAMATINDAKAN',
-
-    //             /*
-    //             |--------------------------------------------------------------------------
-    //             | PARAMETER
-    //             |--------------------------------------------------------------------------
-    //             | Jika parameter tidak ada, gunakan nama tindakan
-    //             |--------------------------------------------------------------------------
-    //             */
-    //             DB::raw("IFNULL(ptl.PARAMETER, mt.NAMA) AS PARAMETER"),
-
-    //             /*
-    //             |--------------------------------------------------------------------------
-    //             | NILAI RUJUKAN
-    //             |--------------------------------------------------------------------------
-    //             */
-    //             DB::raw("IFNULL(hlab.NILAI_NORMAL, ptl.NILAI_RUJUKAN) AS NILAI_RUJUKAN"),
-
-    //             /*
-    //             |--------------------------------------------------------------------------
-    //             | HASIL
-    //             |--------------------------------------------------------------------------
-    //             | Jika belum ada hasil, tampilkan Belum ada hasil
-    //             |--------------------------------------------------------------------------
-    //             */
-    //             'hlab.TINDAKAN_MEDIS as KODE_TINDAKAN_MEDIS',
-    //             DB::raw("
-    //                 IFNULL(
-    //                     NULLIF(hlab.HASIL, ''),
-    //                     ' '
-    //                 ) AS HASIL
-    //             "),
-
-    //             /*
-    //             |--------------------------------------------------------------------------
-    //             | SATUAN
-    //             |--------------------------------------------------------------------------
-    //             */
-    //             DB::raw("IFNULL(hlab.SATUAN, sl.DESKRIPSI) AS SATUAN"),
-
-    //             /*
-    //             |--------------------------------------------------------------------------
-    //             | KETERANGAN
-    //             |--------------------------------------------------------------------------
-    //             */
-    //             'hlab.KETERANGAN',
-    //         ])
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | FILTER RIWAYAT KUNJUNGAN
-    //         |--------------------------------------------------------------------------
-    //         | Mengambil order laboratorium yang kunjungan asalnya
-    //         | termasuk dalam daftar kunjungan pasien yang sama
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->whereIn('kj.NOMOR', $kunjunganList)
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | PASTIKAN TINDAKAN TERKAIT ORDER LAB
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->whereNotNull('ks.NOMOR')
-
-    //         /*
-    //         |--------------------------------------------------------------------------
-    //         | URUTAN DATA
-    //         |--------------------------------------------------------------------------
-    //         */
-    //         ->orderBy('ggl.ID')
-    //         ->orderBy('kgl.ID')
-    //         ->orderBy('mt.ID')
-    //         ->orderBy('ptl.INDEKS')
-    //         ->distinct()
-    //         ->get();
-
-    //     return $data;
-    // }
-    public function getRiwayatLaborat($kunjungan)
+    public function getRiwayatLaborat($kunjungan) // YANG INI DIPAKAI
     {
         /*
         |--------------------------------------------------------------------------
-        | AMBIL DAFTAR KUNJUNGAN PASIEN
+        | AMBIL REFERENSI KUNJUNGAN AKTIF
         |--------------------------------------------------------------------------
         */
-        $kunjunganList = DB::table('pendaftaran.pendaftaran as pp')
-            ->leftJoin('pendaftaran.kunjungan as pk', 'pk.NOPEN', '=', 'pp.NOMOR')
-            ->where('pp.STATUS', '!=', 0)
+        $referensi = DB::table('pendaftaran.kunjungan as pk')
+            ->join('pendaftaran.pendaftaran as pp', 'pk.NOPEN', '=', 'pp.NOMOR')
+            ->where('pk.NOMOR', $kunjungan)
             ->where('pk.STATUS', '!=', 0)
-            ->whereRaw(
-                '(pp.NORM, DATE(pp.TANGGAL)) = (
-                    SELECT
-                        pp1.NORM,
-                        DATE(pp1.TANGGAL)
-                    FROM pendaftaran.kunjungan as pk1
-                    LEFT JOIN pendaftaran.pendaftaran as pp1
-                        ON pp1.NOMOR = pk1.NOPEN
-                        AND pp1.STATUS != 0
-                    WHERE pk1.NOMOR = ?
-                )',
-                [$kunjungan]
-            )
-            ->pluck('pk.NOMOR');
+            ->where('pp.STATUS', '!=', 0)
+            ->select([
+                'pp.NORM',
+                DB::raw('DATE(pp.TANGGAL) AS TANGGAL_PENDAFTARAN')
+            ])
+            ->first();
 
+        $kunjunganList = collect();
+
+        if ($referensi) {
+
+            /*
+            |--------------------------------------------------------------------------
+            | FUNCTION AMBIL KUNJUNGAN BERDASARKAN TANGGAL PENDAFTARAN
+            |--------------------------------------------------------------------------
+            */
+            $ambilKunjungan = function ($tanggal) use ($referensi) {
+
+                return DB::table('pendaftaran.pendaftaran as pp')
+                    ->join('pendaftaran.kunjungan as pk', 'pk.NOPEN', '=', 'pp.NOMOR')
+                    ->where('pp.NORM', $referensi->NORM)
+                    ->whereDate('pp.TANGGAL', $tanggal)
+                    ->where('pp.STATUS', '!=', 0)
+                    ->where('pk.STATUS', '!=', 0)
+                    ->select([
+                        'pk.NOMOR AS KUNJUNGAN',
+                        'pp.NOMOR AS NOPEN'
+                    ])
+                    ->get();
+            };
+
+            /*
+            |--------------------------------------------------------------------------
+            | TAHAP 1: AMBIL KUNJUNGAN PADA TANGGAL YANG SAMA
+            |--------------------------------------------------------------------------
+            */
+            $dataKunjungan = $ambilKunjungan(
+                $referensi->TANGGAL_PENDAFTARAN
+            );
+
+            $kunjunganList = $dataKunjungan
+                ->pluck('KUNJUNGAN')
+                ->unique()
+                ->values();
+
+            $jumlahNopen = $dataKunjungan
+                ->pluck('NOPEN')
+                ->unique()
+                ->count();
+
+            /*
+            |--------------------------------------------------------------------------
+            | TAHAP 2: JIKA HANYA SATU NOPEN, CEK TANGGAL H-1
+            |--------------------------------------------------------------------------
+            */
+            if ($jumlahNopen <= 1) {
+
+                $tanggalH1 = date(
+                    'Y-m-d',
+                    strtotime($referensi->TANGGAL_PENDAFTARAN . ' -1 day')
+                );
+
+                $dataKunjunganH1 = $ambilKunjungan($tanggalH1);
+
+                /*
+                |--------------------------------------------------------------------------
+                | GABUNGKAN KUNJUNGAN HARI INI DAN H-1
+                |--------------------------------------------------------------------------
+                */
+                $dataGabungan = $dataKunjungan
+                    ->concat($dataKunjunganH1);
+
+                $jumlahNopenGabungan = $dataGabungan
+                    ->pluck('NOPEN')
+                    ->unique()
+                    ->count();
+
+                /*
+                |--------------------------------------------------------------------------
+                | GUNAKAN HASIL GABUNGAN JIKA ADA NOPEN TAMBAHAN
+                |--------------------------------------------------------------------------
+                */
+                if ($jumlahNopenGabungan > $jumlahNopen) {
+
+                    $kunjunganList = $dataGabungan
+                        ->pluck('KUNJUNGAN')
+                        ->unique()
+                        ->values();
+                }
+            }
+        }
 
         /*
         |--------------------------------------------------------------------------
@@ -1206,120 +885,98 @@ class AddOnPengkajianController extends Controller
         return $data;
     }
 
-    // public function getRiwayatRadiologi($kunjungan)
-    // {
-    //     $kunjunganList = DB::table('pendaftaran.pendaftaran as pp')
-    //         ->leftJoin('pendaftaran.kunjungan as pk', 'pk.NOPEN', '=', 'pp.NOMOR')
-    //         ->where('pp.STATUS', '!=', 0)
-    //         ->where('pk.STATUS', '!=', 0)
-    //         ->whereRaw(
-    //             '(pp.NORM, DATE(pp.TANGGAL)) = (
-    //                 SELECT
-    //                     pp1.NORM,
-    //                     DATE(pp1.TANGGAL)
-    //                 FROM pendaftaran.kunjungan as pk1
-    //                 LEFT JOIN pendaftaran.pendaftaran as pp1
-    //                     ON pp1.NOMOR = pk1.NOPEN
-    //                     AND pp1.STATUS != 0
-    //                 WHERE pk1.NOMOR = ?
-    //             )',
-    //             [$kunjungan]
-    //         )
-    //         ->pluck('pk.NOMOR');
-    //     print_r($kunjunganList);
-    //     die();
-
-    //     $data = DB::table('layanan.hasil_rad as hrad')
-    //         ->leftJoin('master.dokter as dok', 'hrad.DOKTER', '=', 'dok.ID')
-    //         ->leftJoin('master.pegawai as mp', 'dok.NIP', '=', 'mp.NIP')
-    //         ->join('layanan.tindakan_medis as tm', 'hrad.TINDAKAN_MEDIS', '=', 'tm.ID')
-    //         ->leftJoin('master.tindakan as t', 'tm.TINDAKAN', '=', 't.ID')
-    //         ->leftJoin('pendaftaran.kunjungan as pku', 'pku.NOMOR', '=', 'tm.KUNJUNGAN')
-    //         ->leftJoin('layanan.order_rad as orad', function($join){
-    //             $join->on('orad.NOMOR', '=', 'pku.REF')
-    //                 ->whereIn('orad.STATUS', [1,2]);
-    //         })
-    //         ->leftJoin('master.dokter as dokasal', 'orad.DOKTER_ASAL', '=', 'dokasal.ID')
-    //         ->leftJoin('layanan.petugas_tindakan_medis as ptm', function($join){
-    //             $join->on('ptm.TINDAKAN_MEDIS', '=', 'tm.ID')
-    //                 ->where('ptm.JENIS', 3)
-    //                 ->where('ptm.KE', 1)
-    //                 ->where('ptm.STATUS', '!=', 0);
-    //         })
-    //         ->leftJoin('master.perawat as prad', 'ptm.MEDIS', '=', 'prad.ID')
-    //         ->join('pendaftaran.kunjungan as pk', 'tm.KUNJUNGAN', '=', 'pk.NOMOR')
-    //         ->leftJoin('layanan.order_rad as ks', 'pk.REF', '=', 'ks.NOMOR')
-    //         ->leftJoin('pendaftaran.kunjungan as kj', 'ks.KUNJUNGAN', '=', 'kj.NOMOR')
-    //         ->leftJoin('master.ruangan as r', function($join){
-    //             $join->on('kj.RUANGAN', '=', 'r.ID')
-    //                 ->where('r.JENIS', 5);
-    //         })
-    //         ->join('pendaftaran.pendaftaran as pp', 'pk.NOPEN', '=', 'pp.NOMOR')
-    //         ->join('master.pasien as p', 'pp.NORM', '=', 'p.NORM')
-    //         ->leftJoin('master.referensi as rjk', function($join){
-    //             $join->on('p.JENIS_KELAMIN', '=', 'rjk.ID')
-    //                 ->where('rjk.JENIS', 2);
-    //         })
-    //         ->select([
-    //             DB::raw("DATE_FORMAT(SYSDATE(),'%d-%m-%Y %H:%i:%s') AS TGLSKRG"),
-    //             DB::raw("LPAD(p.NORM,8,'0') AS NORM"),
-    //             DB::raw("master.getNamaLengkap(p.NORM) AS NAMALENGKAP"),
-    //             DB::raw("CONCAT(rjk.DESKRIPSI,' / ',DATE_FORMAT(p.TANGGAL_LAHIR,'%d-%m-%Y')) AS JKTGLALHIR"),
-    //         'hrad.TANGGAL',
-    //             'hrad.KLINIS',
-    //             'hrad.KESAN',
-    //             'hrad.USUL',
-    //             'hrad.HASIL',
-    //             'hrad.BTK',
-    //         DB::raw("master.getNamaLengkapPegawai(mp.NIP) AS DOKTER"),
-    //             'mp.NIP AS NIPDOKTER',
-    //         'pk.NOPEN',
-    //             'pk.MASUK AS TGLREG',
-    //         't.NAMA AS NAMATINDAKAN',
-    //             'r.DESKRIPSI AS UNITPENGANTAR',
-    //             'orad.ALASAN AS DIAGNOSA',
-    //         'p.ALAMAT',
-    //         DB::raw("master.getNamaLengkapPegawai(dokasal.NIP) AS DOKTERASAL"),
-    //             DB::raw("master.getNamaLengkapPegawai(prad.NIP) AS RADIOGRAFER"),
-    //         ])
-
-    //         ->whereIn('tm.STATUS', [1,2])
-    //         ->where('hrad.STATUS', '!=', 0)
-    //         ->whereIn('kj.NOMOR', $kunjunganList)
-
-    //         ->orderBy('t.ID')
-    //         ->get();
-    //     // dd($data);
-    //     return $data;
-    // }
-
     public function getRiwayatRadiologi($kunjungan)
     {
         /*
         |--------------------------------------------------------------------------
-        | AMBIL DAFTAR KUNJUNGAN PASIEN
-        |--------------------------------------------------------------------------
-        | Riwayat berdasarkan NORM dan tanggal pendaftaran yang sama
+        | AMBIL REFERENSI KUNJUNGAN AKTIF
         |--------------------------------------------------------------------------
         */
-        $kunjunganList = DB::table('pendaftaran.pendaftaran as pp')
-            ->leftJoin('pendaftaran.kunjungan as pk', 'pk.NOPEN', '=', 'pp.NOMOR')
-            ->where('pp.STATUS', '!=', 0)
+        $referensi = DB::table('pendaftaran.kunjungan as pk')
+            ->join('pendaftaran.pendaftaran as pp', 'pk.NOPEN', '=', 'pp.NOMOR')
+            ->where('pk.NOMOR', $kunjungan)
             ->where('pk.STATUS', '!=', 0)
-            ->whereRaw(
-                '(pp.NORM, DATE(pp.TANGGAL)) = (
-                    SELECT
-                        pp1.NORM,
-                        DATE(pp1.TANGGAL)
-                    FROM pendaftaran.kunjungan as pk1
-                    LEFT JOIN pendaftaran.pendaftaran as pp1
-                        ON pp1.NOMOR = pk1.NOPEN
-                        AND pp1.STATUS != 0
-                    WHERE pk1.NOMOR = ?
-                )',
-                [$kunjungan]
-            )
-            ->pluck('pk.NOMOR');
+            ->where('pp.STATUS', '!=', 0)
+            ->select([
+                'pp.NORM',
+                DB::raw('DATE(pp.TANGGAL) AS TANGGAL_PENDAFTARAN')
+            ])
+            ->first();
+
+        $kunjunganList = collect();
+
+        if ($referensi) {
+
+            /*
+            |--------------------------------------------------------------------------
+            | FUNCTION AMBIL KUNJUNGAN BERDASARKAN TANGGAL PENDAFTARAN
+            |--------------------------------------------------------------------------
+            */
+            $ambilKunjungan = function ($tanggal) use ($referensi) {
+
+                return DB::table('pendaftaran.pendaftaran as pp')
+                    ->join('pendaftaran.kunjungan as pk', 'pk.NOPEN', '=', 'pp.NOMOR')
+                    ->where('pp.NORM', $referensi->NORM)
+                    ->whereDate('pp.TANGGAL', $tanggal)
+                    ->where('pp.STATUS', '!=', 0)
+                    ->where('pk.STATUS', '!=', 0)
+                    ->select([
+                        'pk.NOMOR AS KUNJUNGAN',
+                        'pp.NOMOR AS NOPEN'
+                    ])
+                    ->get();
+            };
+
+            /*
+            |--------------------------------------------------------------------------
+            | TAHAP 1: AMBIL KUNJUNGAN TANGGAL YANG SAMA
+            |--------------------------------------------------------------------------
+            */
+            $dataKunjungan = $ambilKunjungan(
+                $referensi->TANGGAL_PENDAFTARAN
+            );
+
+            $kunjunganList = $dataKunjungan
+                ->pluck('KUNJUNGAN')
+                ->unique()
+                ->values();
+
+            $jumlahNopen = $dataKunjungan
+                ->pluck('NOPEN')
+                ->unique()
+                ->count();
+
+            /*
+            |--------------------------------------------------------------------------
+            | TAHAP 2: CEK H-1 JIKA HANYA ADA SATU NOPEN
+            |--------------------------------------------------------------------------
+            */
+            if ($jumlahNopen <= 1) {
+
+                $tanggalH1 = date(
+                    'Y-m-d',
+                    strtotime($referensi->TANGGAL_PENDAFTARAN . ' -1 day')
+                );
+
+                $dataKunjunganH1 = $ambilKunjungan($tanggalH1);
+
+                $dataGabungan = $dataKunjungan
+                    ->concat($dataKunjunganH1);
+
+                $jumlahNopenGabungan = $dataGabungan
+                    ->pluck('NOPEN')
+                    ->unique()
+                    ->count();
+
+                if ($jumlahNopenGabungan > $jumlahNopen) {
+
+                    $kunjunganList = $dataGabungan
+                        ->pluck('KUNJUNGAN')
+                        ->unique()
+                        ->values();
+                }
+            }
+        }
 
         /*
         |--------------------------------------------------------------------------
