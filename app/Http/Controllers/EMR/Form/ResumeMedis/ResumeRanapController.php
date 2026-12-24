@@ -17,6 +17,7 @@ use PhpOffice\PhpWord\Settings;
 use PhpOffice\PhpWord\Element\TextRun;
 use Illuminate\Support\Facades\Log;
 use App\Helpers\ImageHelper;
+use App\Helpers\FormatTeksDokumen;
 use Carbon\Carbon;
 use Throwable;
 use Storage;
@@ -4023,7 +4024,7 @@ class ResumeRanapController extends Controller
                 'INDIKASI_RANAP' => $record->indikasi ?? 'Tidak Ada',
 
                 // RIWAYAT PENYAKIT
-                'RPS' => $record->rps ?? 'Tidak Ada',
+                'RPS' => FormatTeksDokumen::plainText($record->rps) ?: 'Tidak Ada',
 
                 'RPD' => $record->rpd ?? 'Tidak Ada',
 
@@ -4031,7 +4032,7 @@ class ResumeRanapController extends Controller
 
                 'RPM' => $record->rpm ?? 'Tidak Ada',
 
-                'PEMERIKSAAN_FISIK' => $record->pemeriksaan_fisik ?? 'Tidak Ada',
+                'PEMERIKSAAN_FISIK' => FormatTeksDokumen::plainText($record->pemeriksaan_fisik) ?: 'Tidak Ada',
 
                 // RIWAYAT LAB DAN RADIOLOGI FUNCTION ADA DIBAWAH
                 'PENUNJANG_LAIN' => $penunjangText,
@@ -4043,7 +4044,7 @@ class ResumeRanapController extends Controller
                 'DIAGNOSA_PERAWAT' => $diagnosaPerawatText,
                 'DIAGNOSA_DOKTER_ICD9' => $diagnosaDokterICD9Text,
 
-                'TERAPI' => $record->terapi ?? 'Tidak Ada',
+                'TERAPI' => FormatTeksDokumen::plainText($record->terapi) ?: 'Tidak Ada',
 
                 // KONDISI KELUAR
                 'KK_1' => $record->kondisi_keluar == 1 ? '☑' : '☐',
